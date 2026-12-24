@@ -47,6 +47,7 @@ public class BookService {
 
     public BookResponse createBook(BookRequest request) {
         Book book = new Book();
+        book.setIsbn(normalizeIsbn(request.getIsbn()));
         book.setTitle(request.getTitle());
         book.setDescription(request.getDescription());
         book.setPublisher(request.getPublisher());
@@ -77,6 +78,11 @@ public class BookService {
         Book oldBook = bookRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + id));
         boolean isChanged = false;
+
+        if (request.getIsbn() != null && !Objects.equals(oldBook.getIsbn(), normalizeIsbn(request.getIsbn()))) {
+            oldBook.setIsbn(normalizeIsbn(request.getIsbn()));
+            isChanged = true;
+        }
 
         // Update only if the new value is provided and different.
         if (request.getTitle() != null && !Objects.equals(oldBook.getTitle(), request.getTitle())) {
@@ -176,9 +182,17 @@ public class BookService {
                 .collect(Collectors.toList());
     }
 
+    private String normalizeIsbn(String isbn) {
+        if (isbn == null || isbn.trim().isEmpty()) {
+            return null;
+        }
+        return isbn.trim();
+    }
+
     private BookResponse convertToResponse(Book book) {
         return new BookResponse(
                 book.getId(),
+                book.getIsbn(),
                 book.getTitle(),
                 book.getDescription(),
                 book.getPublisher(),

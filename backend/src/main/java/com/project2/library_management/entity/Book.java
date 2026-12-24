@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
 
 @Entity
-@JsonPropertyOrder({ "id", "title", "description", "publisher", "publishYear", "quantity",
+@JsonPropertyOrder({ "id", "isbn", "title", "description", "publisher", "publishYear", "quantity",
         "availableQuantity", "author", "category", "createdAt" })
 @Table(name = "books")
 public class Book {
@@ -17,6 +17,9 @@ public class Book {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(unique = true, length = 32)
+    private String isbn;
 
     @NotBlank(message = "Tiêu đề sách không được để trống")
     private String title;
@@ -49,6 +52,9 @@ public class Book {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public Book() {
     }
 
@@ -57,10 +63,29 @@ public class Book {
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();
         }
+        if (this.version == null) {
+            this.version = 0L;
+        }
     }
 
     public Long getId() {
         return id;
+    }
+
+    public String getIsbn() {
+        return isbn;
+    }
+
+    public void setIsbn(String isbn) {
+        this.isbn = isbn;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     public String getTitle() {

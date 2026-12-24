@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 
 public class BookRequest {
 
+    private String isbn;
+
     @NotBlank(message = "Tiêu đề sách không được để trống")
     private String title;
 
@@ -42,6 +44,14 @@ public class BookRequest {
         this.availableQuantity = availableQuantity;
         this.authorId = authorId;
         this.categoryId = categoryId;
+    }
+
+    public String getIsbn() {
+        return isbn;
+    }
+
+    public void setIsbn(String isbn) {
+        this.isbn = isbn;
     }
 
     public String getTitle() {
