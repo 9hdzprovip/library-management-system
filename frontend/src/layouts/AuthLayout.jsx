@@ -2,10 +2,45 @@ import { Outlet } from 'react-router-dom';
 import hustCrest from '../assets/images/hust-crest.png';
 import './AuthLayout.css';
 
+const COVER_COLUMNS = [
+  [
+    '/covers/hust-ai-hien-dai.png',
+    '/covers/hust-vldc-co-hoc.webp',
+    '/covers/hust-do-thi.jpg',
+    '/covers/clean-code.jpg',
+  ],
+  [
+    '/covers/hust-dieu-khien.jpg',
+    '/covers/ddia.jpg',
+    '/covers/hust-xstk.webp',
+    '/covers/hust-kt-hoa-hoc.jpg',
+  ],
+  [
+    '/covers/hust-thiet-ke-cn.webp',
+    '/covers/eff-java.jpg',
+    '/covers/hust-vldc-nhiet.webp',
+    '/covers/hust-phuong-phap-tinh.jpg',
+  ],
+];
+
 function AuthLayout() {
   return (
     <div className="auth-shell">
       <aside className="auth-shell__aside">
+        <div className="auth-shell__mosaic" aria-hidden="true">
+          {COVER_COLUMNS.map((column, colIdx) => (
+            <div key={colIdx} className={`auth-shell__col auth-shell__col--${colIdx}`}>
+              {column.map((src) => (
+                <div key={src} className="auth-shell__cover-slot">
+                  <img src={src} alt="" loading="eager" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        <div className="auth-shell__scrim" aria-hidden="true" />
+
         <div className="auth-shell__brand">
           <div className="auth-shell__crest-frame">
             <img src={hustCrest} alt="Logo Đại học Bách Khoa Hà Nội" className="auth-shell__crest" />
@@ -15,29 +50,6 @@ function AuthLayout() {
             <span>Đại học Bách Khoa Hà Nội</span>
           </div>
         </div>
-
-        <div className="auth-shell__manifesto">
-          <h1>Cổng tra cứu học liệu &amp; lưu thông trực tuyến.</h1>
-          <p>
-            Tìm kiếm giáo trình theo tên sách, mã ISBN, tác giả hoặc chuyên ngành; gửi yêu cầu mượn,
-            gia hạn phiếu và đặt giữ chỗ tự động cho bạn đọc Bách Khoa.
-          </p>
-        </div>
-
-        <dl className="auth-shell__specs">
-          <div>
-            <dt>Hạn mức mượn</dt>
-            <dd className="mono">5 cuốn / độc giả</dd>
-          </div>
-          <div>
-            <dt>Thời hạn mặc định</dt>
-            <dd className="mono">14 ngày · Gia hạn 2x</dd>
-          </div>
-          <div>
-            <dt>Giữ chỗ tự động</dt>
-            <dd className="mono">Hàng đợi FIFO 48h</dd>
-          </div>
-        </dl>
       </aside>
 
       <main className="auth-shell__main">
