@@ -27,16 +27,19 @@ public class FineService {
 
     private final FineRepository fineRepository;
     private final UserRepository userRepository;
+    private final AuditLogService auditLogService;
     private final ApplicationEventPublisher eventPublisher;
     private final BigDecimal finePerDay;
 
     public FineService(
             FineRepository fineRepository,
             UserRepository userRepository,
+            AuditLogService auditLogService,
             ApplicationEventPublisher eventPublisher,
             @Value("${app.library.fine-per-day:5000}") BigDecimal finePerDay) {
         this.fineRepository = fineRepository;
         this.userRepository = userRepository;
+        this.auditLogService = auditLogService;
         this.eventPublisher = eventPublisher;
         this.finePerDay = finePerDay;
     }
@@ -127,7 +130,10 @@ public class FineService {
         fine.setStatus(targetStatus);
         fine.setPaidAt(LocalDateTime.now());
         fine.setProcessedBy(processorUsername);
-        return convertToResponse(fineRepository.save(fine));
+        Fine saved = fineRepository.save(fine);
+        auditLogService.record(processorUsername, "FINE_" + targetStatus.name(), "FINE", saved.getId(),
+                "Amount=" + saved.getAmount() + ", user=" + saved.getUser().getUsername());
+        return convertToResponse(saved);
     }
 
     private FineResponse convertToResponse(Fine fine) {

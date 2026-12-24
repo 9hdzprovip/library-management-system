@@ -40,6 +40,7 @@ public class BorrowRecordService {
     private final BookRepository bookRepository;
     private final ReservationService reservationService;
     private final FineService fineService;
+    private final AuditLogService auditLogService;
     private final ApplicationEventPublisher eventPublisher;
     private final int maxActiveBorrows;
     private final int defaultBorrowDays;
@@ -51,6 +52,7 @@ public class BorrowRecordService {
             BookRepository bookRepository,
             ReservationService reservationService,
             FineService fineService,
+            AuditLogService auditLogService,
             ApplicationEventPublisher eventPublisher,
             @Value("${app.library.max-active-borrows:5}") int maxActiveBorrows,
             @Value("${app.library.default-borrow-days:14}") int defaultBorrowDays,
@@ -60,6 +62,7 @@ public class BorrowRecordService {
         this.bookRepository = bookRepository;
         this.reservationService = reservationService;
         this.fineService = fineService;
+        this.auditLogService = auditLogService;
         this.eventPublisher = eventPublisher;
         this.maxActiveBorrows = maxActiveBorrows;
         this.defaultBorrowDays = defaultBorrowDays;
@@ -149,6 +152,8 @@ public class BorrowRecordService {
         }
 
         BorrowRecord saved = borrowRecordRepository.save(record);
+        auditLogService.record(librarianUsername, "BORROW_APPROVE", "BORROW_RECORD", saved.getId(),
+                "Approved borrow for user=" + saved.getUser().getUsername() + ", bookId=" + book.getId());
         eventPublisher.publishEvent(new UserNotificationEvent(
                 saved.getUser().getId(),
                 NotificationType.BORROW_APPROVED,
@@ -176,6 +181,8 @@ public class BorrowRecordService {
         }
 
         BorrowRecord saved = borrowRecordRepository.save(record);
+        auditLogService.record(librarianUsername, "BORROW_REJECT", "BORROW_RECORD", saved.getId(),
+                "Rejected borrow request for user=" + saved.getUser().getUsername());
         eventPublisher.publishEvent(new UserNotificationEvent(
                 saved.getUser().getId(),
                 NotificationType.BORROW_REJECTED,
@@ -302,6 +309,8 @@ public class BorrowRecordService {
         BorrowRecord saved = borrowRecordRepository.save(borrowRecord);
         fineService.createOverdueFineIfApplicable(saved);
         reservationService.promoteNextWaitingReservation(book);
+        auditLogService.record(librarianUsername, "BORROW_RETURN", "BORROW_RECORD", saved.getId(),
+                "Returned bookId=" + book.getId() + " by user=" + saved.getUser().getUsername());
         eventPublisher.publishEvent(new UserNotificationEvent(
                 saved.getUser().getId(),
                 NotificationType.BOOK_RETURNED,
@@ -339,6 +348,8 @@ public class BorrowRecordService {
 
         BorrowRecord saved = borrowRecordRepository.save(record);
         fineService.createLostBookFine(saved);
+        auditLogService.record(librarianUsername, "BORROW_MARK_LOST", "BORROW_RECORD", saved.getId(),
+                "Marked bookId=" + book.getId() + " as LOST for user=" + saved.getUser().getUsername());
         return convertToResponse(saved);
     }
 

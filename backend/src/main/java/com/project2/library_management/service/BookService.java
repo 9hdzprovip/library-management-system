@@ -22,13 +22,16 @@ public class BookService {
     private final BookRepository bookRepository;
     private final AuthorRepository authorRepository;
     private final CategoryRepository categoryRepository;
+    private final AuditLogService auditLogService;
 
     public BookService(BookRepository bookRepository,
                        AuthorRepository authorRepository,
-                       CategoryRepository categoryRepository) {
+                       CategoryRepository categoryRepository,
+                       AuditLogService auditLogService) {
         this.bookRepository = bookRepository;
         this.authorRepository = authorRepository;
         this.categoryRepository = categoryRepository;
+        this.auditLogService = auditLogService;
     }
 
     public List<BookResponse> getAllBooks() {
@@ -71,6 +74,8 @@ public class BookService {
         book.setCategory(category);
 
         Book savedBook = bookRepository.save(book);
+        auditLogService.record(null, "BOOK_CREATE", "BOOK", savedBook.getId(),
+                "Created book '" + savedBook.getTitle() + "', qty=" + savedBook.getQuantity());
         return convertToResponse(savedBook);
     }
 
@@ -143,6 +148,11 @@ public class BookService {
         }
 
         Book savedBook = isChanged ? bookRepository.save(oldBook) : oldBook;
+        if (isChanged) {
+            auditLogService.record(null, "BOOK_UPDATE", "BOOK", savedBook.getId(),
+                    "Updated book '" + savedBook.getTitle() + "', qty=" + savedBook.getQuantity()
+                            + ", available=" + savedBook.getAvailableQuantity());
+        }
         String message = isChanged ? "Cập nhật sách thành công" : "Không có gì thay đổi";
         return new UpdateResponse<>(message, isChanged, convertToResponse(savedBook));
     }
@@ -152,6 +162,7 @@ public class BookService {
             throw new NoSuchElementException("Không tìm thấy sách với id = " + id);
         }
         bookRepository.deleteById(id);
+        auditLogService.record(null, "BOOK_DELETE", "BOOK", id, "Deleted book id=" + id);
     }
 
     public List<BookResponse> searchBooksByTitle(String title) {
