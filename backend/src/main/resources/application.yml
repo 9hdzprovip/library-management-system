@@ -53,6 +53,7 @@ app:
   library:
     max-active-borrows: ${LIBRARY_MAX_ACTIVE_BORROWS:5}
     default-borrow-days: ${LIBRARY_DEFAULT_BORROW_DAYS:14}
+    max-borrow-days: ${LIBRARY_MAX_BORROW_DAYS:30}
     max-renewals: ${LIBRARY_MAX_RENEWALS:2}
     fine-per-day: ${LIBRARY_FINE_PER_DAY:5000}
     reservation-hold-hours: ${LIBRARY_RESERVATION_HOLD_HOURS:48}

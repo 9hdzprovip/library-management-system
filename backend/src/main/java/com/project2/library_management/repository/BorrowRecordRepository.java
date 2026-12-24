@@ -47,7 +47,11 @@ public interface BorrowRecordRepository extends JpaRepository<BorrowRecord, Long
 
     long countByUserIdAndStatusIn(Long userId, Collection<BorrowStatus> statuses);
 
+    long countByBookIdAndStatusIn(Long bookId, Collection<BorrowStatus> statuses);
+
     boolean existsByUserIdAndStatus(Long userId, BorrowStatus status);
+
+    boolean existsByBookIdAndStatusIn(Long bookId, Collection<BorrowStatus> statuses);
 
     boolean existsByUserIdAndBookIdAndStatusIn(Long userId, Long bookId, Collection<BorrowStatus> statuses);
 

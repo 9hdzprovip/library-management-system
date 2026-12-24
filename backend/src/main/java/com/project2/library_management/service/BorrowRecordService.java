@@ -15,6 +15,7 @@ import com.project2.library_management.exception.BusinessRuleException;
 import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.BorrowRecordRepository;
+import com.project2.library_management.repository.FineRepository;
 import com.project2.library_management.repository.UserRepository;
 import com.project2.library_management.repository.spec.BorrowRecordSpecification;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,34 +44,40 @@ public class BorrowRecordService {
     private final BorrowRecordRepository borrowRecordRepository;
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
+    private final FineRepository fineRepository;
     private final ReservationService reservationService;
     private final FineService fineService;
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher eventPublisher;
     private final int maxActiveBorrows;
     private final int defaultBorrowDays;
+    private final int maxBorrowDays;
     private final int maxRenewals;
 
     public BorrowRecordService(
             BorrowRecordRepository borrowRecordRepository,
             UserRepository userRepository,
             BookRepository bookRepository,
+            FineRepository fineRepository,
             ReservationService reservationService,
             FineService fineService,
             AuditLogService auditLogService,
             ApplicationEventPublisher eventPublisher,
             @Value("${app.library.max-active-borrows:5}") int maxActiveBorrows,
             @Value("${app.library.default-borrow-days:14}") int defaultBorrowDays,
+            @Value("${app.library.max-borrow-days:30}") int maxBorrowDays,
             @Value("${app.library.max-renewals:2}") int maxRenewals) {
         this.borrowRecordRepository = borrowRecordRepository;
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
+        this.fineRepository = fineRepository;
         this.reservationService = reservationService;
         this.fineService = fineService;
         this.auditLogService = auditLogService;
         this.eventPublisher = eventPublisher;
         this.maxActiveBorrows = maxActiveBorrows;
         this.defaultBorrowDays = defaultBorrowDays;
+        this.maxBorrowDays = maxBorrowDays;
         this.maxRenewals = maxRenewals;
     }
 
@@ -128,6 +135,9 @@ public class BorrowRecordService {
         if (dueDate.isBefore(today)) {
             throw new IllegalArgumentException("Ngày hẹn trả không được trước ngày hiện tại");
         }
+        if (dueDate.isAfter(today.plusDays(maxBorrowDays))) {
+            throw new BusinessRuleException("Thời gian mượn tối đa là " + maxBorrowDays + " ngày");
+        }
 
         validateBorrowEligibility(user.getId(), book);
 
@@ -148,6 +158,9 @@ public class BorrowRecordService {
         BorrowRecord record = borrowRecordRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
 
+        if (librarianUsername != null && librarianUsername.equals(record.getUser().getUsername())) {
+            throw new BusinessRuleException("Bạn không thể tự duyệt phiếu mượn của chính mình");
+        }
         if (record.getStatus() != BorrowStatus.PENDING) {
             throw new ResourceConflictException("Chỉ có thể duyệt phiếu mượn đang ở trạng thái PENDING");
         }
@@ -205,6 +218,9 @@ public class BorrowRecordService {
         BorrowRecord record = borrowRecordRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
 
+        if (librarianUsername != null && librarianUsername.equals(record.getUser().getUsername())) {
+            throw new BusinessRuleException("Bạn không thể tự từ chối phiếu mượn của chính mình");
+        }
         if (record.getStatus() != BorrowStatus.PENDING) {
             throw new ResourceConflictException("Chỉ có thể từ chối phiếu mượn đang ở trạng thái PENDING");
         }
@@ -255,6 +271,9 @@ public class BorrowRecordService {
         if (request.getDueDate().isBefore(today)) {
             throw new IllegalArgumentException("Ngày hẹn trả không được trước ngày mượn");
         }
+        if (request.getDueDate().isAfter(today.plusDays(maxBorrowDays))) {
+            throw new BusinessRuleException("Thời gian mượn tối đa là " + maxBorrowDays + " ngày");
+        }
 
         User user = userRepository.findById(request.getUserId())
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng với id = " + request.getUserId()));
@@ -279,7 +298,10 @@ public class BorrowRecordService {
         borrowRecord.setApprovedBy(librarianUsername);
         borrowRecord.setApprovedAt(LocalDateTime.now());
 
-        return convertToResponse(borrowRecordRepository.save(borrowRecord));
+        BorrowRecord saved = borrowRecordRepository.save(borrowRecord);
+        auditLogService.record(librarianUsername, "BORROW_COUNTER_CHECKOUT", "BORROW_RECORD", saved.getId(),
+                "Counter checkout for user=" + user.getUsername() + ", bookId=" + book.getId());
+        return convertToResponse(saved);
     }
 
     @Transactional
@@ -414,11 +436,19 @@ public class BorrowRecordService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public void deleteBorrowRecord(Long id) {
-        if (!borrowRecordRepository.existsById(id)) {
-            throw new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id);
+        BorrowRecord record = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
+        if (record.getStatus() == BorrowStatus.BORROWED || record.getStatus() == BorrowStatus.OVERDUE) {
+            throw new ResourceConflictException("Không thể xóa phiếu mượn đang ở trạng thái đang mượn hoặc quá hạn");
         }
-        borrowRecordRepository.deleteById(id);
+        if (fineRepository.findByBorrowRecordId(id).isPresent()) {
+            throw new ResourceConflictException("Không thể xóa phiếu mượn đã phát sinh khoản phạt để đảm bảo lịch sử kế toán");
+        }
+        borrowRecordRepository.delete(record);
+        auditLogService.record(null, "BORROW_DELETE", "BORROW_RECORD", id,
+                "Deleted borrow record for user=" + record.getUser().getUsername() + ", status=" + record.getStatus());
     }
 
     public List<BorrowRecordResponse> getBorrowRecordsByUserId(Long userId) {

@@ -42,6 +42,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     boolean existsByBookIdAndStatus(Long bookId, ReservationStatus status);
 
+    boolean existsByBookIdAndStatusIn(Long bookId, Collection<ReservationStatus> statuses);
+
     boolean existsByUserIdAndBookIdAndStatusIn(Long userId, Long bookId, Collection<ReservationStatus> statuses);
 
     @EntityGraph(attributePaths = {"user", "book"})
