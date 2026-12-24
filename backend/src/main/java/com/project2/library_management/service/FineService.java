@@ -5,10 +5,13 @@ import com.project2.library_management.entity.BorrowRecord;
 import com.project2.library_management.entity.Fine;
 import com.project2.library_management.entity.User;
 import com.project2.library_management.enums.FineStatus;
+import com.project2.library_management.enums.NotificationType;
+import com.project2.library_management.event.UserNotificationEvent;
 import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.FineRepository;
 import com.project2.library_management.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,14 +27,17 @@ public class FineService {
 
     private final FineRepository fineRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final BigDecimal finePerDay;
 
     public FineService(
             FineRepository fineRepository,
             UserRepository userRepository,
+            ApplicationEventPublisher eventPublisher,
             @Value("${app.library.fine-per-day:5000}") BigDecimal finePerDay) {
         this.fineRepository = fineRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
         this.finePerDay = finePerDay;
     }
 
@@ -55,7 +61,15 @@ public class FineService {
         fine.setAmount(finePerDay.multiply(BigDecimal.valueOf(overdueDays)));
         fine.setReason("Trả sách quá hạn " + overdueDays + " ngày");
         fine.setStatus(FineStatus.UNPAID);
-        return Optional.of(fineRepository.save(fine));
+        Fine saved = fineRepository.save(fine);
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.FINE_ISSUED,
+                saved.getId(),
+                "Phát sinh phí phạt quá hạn",
+                "Phiếu mượn #" + record.getId() + " bị trễ " + overdueDays + " ngày. Số tiền phạt: " + saved.getAmount() + " VNĐ."
+        ));
+        return Optional.of(saved);
     }
 
     @Transactional

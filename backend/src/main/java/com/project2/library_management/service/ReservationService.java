@@ -5,7 +5,9 @@ import com.project2.library_management.entity.Book;
 import com.project2.library_management.entity.Reservation;
 import com.project2.library_management.entity.User;
 import com.project2.library_management.enums.BorrowStatus;
+import com.project2.library_management.enums.NotificationType;
 import com.project2.library_management.enums.ReservationStatus;
+import com.project2.library_management.event.UserNotificationEvent;
 import com.project2.library_management.exception.BusinessRuleException;
 import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.BookRepository;
@@ -13,6 +15,7 @@ import com.project2.library_management.repository.BorrowRecordRepository;
 import com.project2.library_management.repository.ReservationRepository;
 import com.project2.library_management.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +40,7 @@ public class ReservationService {
     private final BookRepository bookRepository;
     private final BorrowRecordRepository borrowRecordRepository;
     private final FineService fineService;
+    private final ApplicationEventPublisher eventPublisher;
     private final long holdHours;
 
     public ReservationService(
@@ -45,12 +49,14 @@ public class ReservationService {
             BookRepository bookRepository,
             BorrowRecordRepository borrowRecordRepository,
             FineService fineService,
+            ApplicationEventPublisher eventPublisher,
             @Value("${app.library.reservation-hold-hours:48}") long holdHours) {
         this.reservationRepository = reservationRepository;
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
         this.borrowRecordRepository = borrowRecordRepository;
         this.fineService = fineService;
+        this.eventPublisher = eventPublisher;
         this.holdHours = holdHours;
     }
 
@@ -150,7 +156,15 @@ public class ReservationService {
         next.setStatus(ReservationStatus.READY_FOR_PICKUP);
         next.setNotifiedAt(now);
         next.setExpiresAt(now.plusHours(holdHours));
-        return Optional.of(reservationRepository.save(next));
+        Reservation saved = reservationRepository.save(next);
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.RESERVATION_READY,
+                saved.getId(),
+                "Sách đặt trước đã sẵn sàng",
+                "Cuốn \"" + book.getTitle() + "\" đã được trả và đang giữ cho bạn trong " + holdHours + " giờ."
+        ));
+        return Optional.of(saved);
     }
 
     @Transactional

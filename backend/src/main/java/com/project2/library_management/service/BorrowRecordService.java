@@ -8,12 +8,15 @@ import com.project2.library_management.entity.Book;
 import com.project2.library_management.entity.BorrowRecord;
 import com.project2.library_management.entity.User;
 import com.project2.library_management.enums.BorrowStatus;
+import com.project2.library_management.enums.NotificationType;
+import com.project2.library_management.event.UserNotificationEvent;
 import com.project2.library_management.exception.BusinessRuleException;
 import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.BorrowRecordRepository;
 import com.project2.library_management.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +40,7 @@ public class BorrowRecordService {
     private final BookRepository bookRepository;
     private final ReservationService reservationService;
     private final FineService fineService;
+    private final ApplicationEventPublisher eventPublisher;
     private final int maxActiveBorrows;
     private final int defaultBorrowDays;
     private final int maxRenewals;
@@ -47,6 +51,7 @@ public class BorrowRecordService {
             BookRepository bookRepository,
             ReservationService reservationService,
             FineService fineService,
+            ApplicationEventPublisher eventPublisher,
             @Value("${app.library.max-active-borrows:5}") int maxActiveBorrows,
             @Value("${app.library.default-borrow-days:14}") int defaultBorrowDays,
             @Value("${app.library.max-renewals:2}") int maxRenewals) {
@@ -55,6 +60,7 @@ public class BorrowRecordService {
         this.bookRepository = bookRepository;
         this.reservationService = reservationService;
         this.fineService = fineService;
+        this.eventPublisher = eventPublisher;
         this.maxActiveBorrows = maxActiveBorrows;
         this.defaultBorrowDays = defaultBorrowDays;
         this.maxRenewals = maxRenewals;
@@ -142,7 +148,15 @@ public class BorrowRecordService {
             record.setNotes(request.getNotes().trim());
         }
 
-        return convertToResponse(borrowRecordRepository.save(record));
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.BORROW_APPROVED,
+                saved.getId(),
+                "Yêu cầu mượn sách đã được duyệt",
+                "Phiếu mượn #" + saved.getId() + " cho cuốn \"" + book.getTitle() + "\" đã được duyệt. Hạn trả: " + saved.getDueDate() + "."
+        ));
+        return convertToResponse(saved);
     }
 
     @Transactional
@@ -161,7 +175,15 @@ public class BorrowRecordService {
             record.setNotes(request.getNotes().trim());
         }
 
-        return convertToResponse(borrowRecordRepository.save(record));
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.BORROW_REJECTED,
+                saved.getId(),
+                "Yêu cầu mượn sách bị từ chối",
+                "Yêu cầu mượn cuốn \"" + saved.getBook().getTitle() + "\" chưa được duyệt."
+        ));
+        return convertToResponse(saved);
     }
 
     @Transactional
@@ -280,6 +302,13 @@ public class BorrowRecordService {
         BorrowRecord saved = borrowRecordRepository.save(borrowRecord);
         fineService.createOverdueFineIfApplicable(saved);
         reservationService.promoteNextWaitingReservation(book);
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.BOOK_RETURNED,
+                saved.getId(),
+                "Đã xác nhận trả sách",
+                "Cảm ơn bạn đã hoàn trả cuốn \"" + book.getTitle() + "\" (phiếu #" + saved.getId() + ")."
+        ));
         return convertToResponse(saved);
     }
 
