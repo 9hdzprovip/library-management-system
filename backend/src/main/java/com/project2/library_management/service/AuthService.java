@@ -4,15 +4,17 @@ import com.project2.library_management.dto.request.LoginRequest;
 import com.project2.library_management.dto.request.RegisterRequest;
 import com.project2.library_management.dto.response.AuthResponse;
 import com.project2.library_management.entity.User;
+import com.project2.library_management.enums.UserRole;
 import com.project2.library_management.repository.UserRepository;
 import com.project2.library_management.security.JwtService;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.util.Collections;
+import java.util.List;
 
 @Service
 public class AuthService {
@@ -33,27 +35,31 @@ public class AuthService {
     }
 
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
+        String normalizedUsername = request.getUsername().trim();
+        String normalizedEmail = request.getEmail() != null ? request.getEmail().trim().toLowerCase() : null;
+
+        if (userRepository.existsByUsername(normalizedUsername)) {
             throw new IllegalArgumentException("Username đã tồn tại");
         }
 
-        if (request.getEmail() != null && userRepository.existsByEmail(request.getEmail())) {
+        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException("Email đã tồn tại");
         }
 
         User user = new User();
-        user.setUsername(request.getUsername());
+        user.setUsername(normalizedUsername);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setFullName(request.getFullName());
-        user.setEmail(request.getEmail());
-        user.setRole(request.getRole());
+        user.setFullName(request.getFullName().trim());
+        user.setEmail(normalizedEmail);
+        // Self-registration is always restricted to standard USER role.
+        user.setRole(UserRole.USER);
 
         User savedUser = userRepository.save(user);
 
         UserDetails userDetails = new org.springframework.security.core.userdetails.User(
                 savedUser.getUsername(),
                 savedUser.getPassword(),
-                Collections.emptyList()
+                List.of(new SimpleGrantedAuthority("ROLE_" + savedUser.getRole().name()))
         );
         String token = jwtService.generateToken(userDetails);
 
@@ -76,7 +82,7 @@ public class AuthService {
         UserDetails userDetails = new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
                 user.getPassword(),
-                Collections.emptyList()
+                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
         );
         String token = jwtService.generateToken(userDetails);
 
