@@ -111,14 +111,16 @@ public class BorrowRecordService {
 
     @Transactional
     public BorrowRecordResponse approveBorrow(Long id, String librarianUsername, BorrowDecisionRequest request) {
-        BorrowRecord record = borrowRecordRepository.findById(id)
+        BorrowRecord record = borrowRecordRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
 
         if (record.getStatus() != BorrowStatus.PENDING) {
             throw new ResourceConflictException("Chỉ có thể duyệt phiếu mượn đang ở trạng thái PENDING");
         }
 
-        Book book = record.getBook();
+        // Acquire row lock on book before checking/deducting stock to prevent race conditions.
+        Book book = bookRepository.findByIdForUpdate(record.getBook().getId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + record.getBook().getId()));
         if (!reservationService.hasFreeCopyForUser(book, record.getUser().getId())) {
             throw new ResourceConflictException("Sách hiện không còn bản trống hoặc đang được giữ cho lượt đặt trước");
         }
@@ -223,7 +225,7 @@ public class BorrowRecordService {
         User user = userRepository.findById(request.getUserId())
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng với id = " + request.getUserId()));
 
-        Book book = bookRepository.findById(request.getBookId())
+        Book book = bookRepository.findByIdForUpdate(request.getBookId())
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + request.getBookId()));
 
         validateBorrowEligibility(user.getId(), book);
@@ -281,17 +283,18 @@ public class BorrowRecordService {
 
     @Transactional
     public BorrowRecordResponse returnBook(Long id, String librarianUsername) {
-        BorrowRecord borrowRecord = borrowRecordRepository.findById(id)
+        BorrowRecord borrowRecord = borrowRecordRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
 
         if (borrowRecord.getStatus() != BorrowStatus.BORROWED && borrowRecord.getStatus() != BorrowStatus.OVERDUE) {
             throw new ResourceConflictException("Chỉ có thể trả sách ở trạng thái BORROWED hoặc OVERDUE");
         }
 
-        Book book = borrowRecord.getBook();
-        if (book == null) {
+        if (borrowRecord.getBook() == null) {
             throw new IllegalArgumentException("Phiếu mượn không gắn với sách hợp lệ");
         }
+        Book book = bookRepository.findByIdForUpdate(borrowRecord.getBook().getId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách"));
 
         int currentAvailableQuantity = book.getAvailableQuantity() != null ? book.getAvailableQuantity() : 0;
         Integer bookQuantity = book.getQuantity();
@@ -323,14 +326,15 @@ public class BorrowRecordService {
 
     @Transactional
     public BorrowRecordResponse markLost(Long id, String librarianUsername, BorrowDecisionRequest request) {
-        BorrowRecord record = borrowRecordRepository.findById(id)
+        BorrowRecord record = borrowRecordRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
 
         if (record.getStatus() != BorrowStatus.BORROWED && record.getStatus() != BorrowStatus.OVERDUE) {
             throw new ResourceConflictException("Chỉ có thể báo mất đối với sách đang mượn hoặc quá hạn");
         }
 
-        Book book = record.getBook();
+        Book book = bookRepository.findByIdForUpdate(record.getBook().getId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách"));
         if (book.getQuantity() != null && book.getQuantity() > 0) {
             book.setQuantity(book.getQuantity() - 1);
             if (book.getAvailableQuantity() != null && book.getAvailableQuantity() > book.getQuantity()) {

@@ -10,6 +10,7 @@ import com.project2.library_management.repository.AuthorRepository;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.CategoryRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -79,8 +80,9 @@ public class BookService {
         return convertToResponse(savedBook);
     }
 
+    @Transactional
     public UpdateResponse<BookResponse> updateBook(Long id, BookRequest request) {
-        Book oldBook = bookRepository.findById(id)
+        Book oldBook = bookRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + id));
         boolean isChanged = false;
 

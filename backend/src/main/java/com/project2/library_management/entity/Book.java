@@ -52,6 +52,7 @@ public class Book {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    @Version
     @Column(nullable = false)
     private Long version = 0L;
 
