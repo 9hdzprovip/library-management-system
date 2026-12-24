@@ -36,6 +36,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     long countByBookIdAndStatus(Long bookId, ReservationStatus status);
 
+    long countByStatus(ReservationStatus status);
+
     long countByBookIdAndStatusAndCreatedAtBefore(Long bookId, ReservationStatus status, LocalDateTime createdAt);
 
     boolean existsByBookIdAndStatus(Long bookId, ReservationStatus status);

@@ -5,6 +5,8 @@ import com.project2.library_management.dto.request.BorrowDecisionRequest;
 import com.project2.library_management.dto.request.UserBorrowRequest;
 import com.project2.library_management.dto.response.BorrowRecordResponse;
 import com.project2.library_management.dto.response.MessageResponse;
+import com.project2.library_management.dto.response.PageResponse;
+import com.project2.library_management.enums.BorrowStatus;
 import com.project2.library_management.service.BorrowRecordService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,29 @@ public class BorrowRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<List<BorrowRecordResponse>> getAllBorrowRecords() {
         return ResponseEntity.ok(borrowRecordService.getAllBorrowRecords());
+    }
+
+    @GetMapping("/paged")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public ResponseEntity<PageResponse<BorrowRecordResponse>> getBorrowRecordsPaged(
+            @RequestParam(required = false) BorrowStatus status,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size) {
+        return ResponseEntity.ok(borrowRecordService.getBorrowRecordsPaged(status, userId, bookId, keyword, page, size));
+    }
+
+    @GetMapping("/my/paged")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<PageResponse<BorrowRecordResponse>> getMyBorrowRecordsPaged(
+            Authentication authentication,
+            @RequestParam(required = false) BorrowStatus status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size) {
+        return ResponseEntity.ok(borrowRecordService.getMyBorrowRecordsPaged(authentication.getName(), status, keyword, page, size));
     }
 
     @GetMapping("/status/{status}")

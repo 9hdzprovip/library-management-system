@@ -39,12 +39,12 @@ public class Book {
     private Integer availableQuantity;
 
     @NotNull(message = "Tác giả không được để trống")
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     private Author author;
 
     @NotNull(message = "Thể loại không được để trống")
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;
 
@@ -52,6 +52,7 @@ public class Book {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    @Version
     @Column(nullable = false)
     private Long version = 0L;
 

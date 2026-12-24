@@ -30,4 +30,12 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
     boolean existsByUserIdAndStatus(Long userId, FineStatus status);
 
     Optional<Fine> findByBorrowRecordId(Long borrowRecordId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(f.amount), 0) FROM Fine f WHERE f.status = :status")
+    java.math.BigDecimal sumAmountByStatus(@org.springframework.data.repository.query.Param("status") FineStatus status);
+
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(f.amount), 0) FROM Fine f WHERE f.user.id = :userId AND f.status = :status")
+    java.math.BigDecimal sumAmountByUserIdAndStatus(
+            @org.springframework.data.repository.query.Param("userId") Long userId,
+            @org.springframework.data.repository.query.Param("status") FineStatus status);
 }
