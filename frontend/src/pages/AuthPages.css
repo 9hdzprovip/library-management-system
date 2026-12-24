@@ -5,7 +5,7 @@
 }
 
 .auth-form__header h2 {
-  font-size: 1.4rem;
+  font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -17,48 +17,63 @@
   color: var(--text-secondary);
 }
 
-.auth-form__demo {
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-muted);
-  border: 1px solid var(--border-subtle);
+.password-input-wrap {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
 }
 
-.auth-form__demo-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-secondary);
+.password-input-wrap .control-input {
+  padding-right: 42px;
 }
 
-.auth-form__demo-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.auth-form__demo-btn {
-  padding: 4px 10px;
+.password-toggle-btn {
+  position: absolute;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
-.auth-form__demo-btn:hover {
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
+.password-toggle-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-muted);
+}
+
+.auth-form__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.85rem;
+}
+
+.auth-form__remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.auth-form__help {
+  color: var(--text-muted);
+  font-size: 0.82rem;
 }
 
 .auth-form__footer {
   text-align: center;
   font-size: 0.875rem;
   color: var(--text-secondary);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .auth-form__footer a {

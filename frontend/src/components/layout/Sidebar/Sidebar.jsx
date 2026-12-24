@@ -10,8 +10,8 @@ import {
   Users,
   ShieldCheck,
   X,
-  Library,
 } from 'lucide-react';
+import hustCrest from '../../../assets/images/hust-crest.png';
 import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
 import './Sidebar.css';
 
@@ -60,12 +60,12 @@ function Sidebar({ mobileOpen, onClose }) {
       {mobileOpen && <div className="sidebar-backdrop" onClick={onClose} aria-hidden="true" />}
       <aside className={`sidebar ${mobileOpen ? 'sidebar--open' : ''}`} aria-label="Điều hướng chính">
         <div className="sidebar__brand">
-          <div className="sidebar__brand-mark">
-            <Library size={20} />
+          <div className="sidebar__crest-frame">
+            <img src={hustCrest} alt="Logo Đại học Bách Khoa Hà Nội" className="sidebar__crest" />
           </div>
           <div className="sidebar__brand-text">
-            <strong>Thư Viện Bách Khoa</strong>
-            <span>Circulation Portal</span>
+            <strong>Thư viện Tạ Quang Bửu</strong>
+            <span>Đại học Bách Khoa Hà Nội</span>
           </div>
           <button
             type="button"
@@ -106,7 +106,7 @@ function Sidebar({ mobileOpen, onClose }) {
         </nav>
 
         <div className="sidebar__footer">
-          <span className="mono">API v2 · PostgreSQL + Flyway</span>
+          <span className="mono">HUST Library · TQB Portal</span>
         </div>
       </aside>
     </>

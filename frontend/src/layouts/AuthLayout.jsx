@@ -1,5 +1,5 @@
-import { Library } from 'lucide-react';
 import { Outlet } from 'react-router-dom';
+import hustCrest from '../assets/images/hust-crest.png';
 import './AuthLayout.css';
 
 function AuthLayout() {
@@ -7,20 +7,20 @@ function AuthLayout() {
     <div className="auth-shell">
       <aside className="auth-shell__aside">
         <div className="auth-shell__brand">
-          <div className="auth-shell__mark">
-            <Library size={22} />
+          <div className="auth-shell__crest-frame">
+            <img src={hustCrest} alt="Logo Đại học Bách Khoa Hà Nội" className="auth-shell__crest" />
           </div>
           <div>
-            <strong>Thư Viện Bách Khoa</strong>
-            <span>Circulation &amp; Catalog Platform</span>
+            <strong>Thư viện Tạ Quang Bửu</strong>
+            <span>Đại học Bách Khoa Hà Nội</span>
           </div>
         </div>
 
         <div className="auth-shell__manifesto">
-          <h1>Hệ thống lưu thông học liệu &amp; kiểm soát tồn kho thời gian thực.</h1>
+          <h1>Cổng tra cứu học liệu &amp; lưu thông trực tuyến.</h1>
           <p>
-            Tra cứu tài liệu đa điều kiện, gửi yêu cầu mượn trực tuyến, theo dõi hàng đợi giữ chỗ
-            FIFO, gia hạn phiếu mượn và quản lý khoản phạt minh bạch.
+            Tìm kiếm giáo trình theo tên sách, mã ISBN, tác giả hoặc chuyên ngành; gửi yêu cầu mượn,
+            gia hạn phiếu và đặt giữ chỗ tự động cho bạn đọc Bách Khoa.
           </p>
         </div>
 
