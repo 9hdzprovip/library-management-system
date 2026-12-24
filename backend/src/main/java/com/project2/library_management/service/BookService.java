@@ -2,6 +2,7 @@ package com.project2.library_management.service;
 
 import com.project2.library_management.dto.request.BookRequest;
 import com.project2.library_management.dto.response.BookResponse;
+import com.project2.library_management.dto.response.PageResponse;
 import com.project2.library_management.dto.response.UpdateResponse;
 import com.project2.library_management.entity.Author;
 import com.project2.library_management.entity.Book;
@@ -9,12 +10,18 @@ import com.project2.library_management.entity.Category;
 import com.project2.library_management.repository.AuthorRepository;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.CategoryRepository;
+import com.project2.library_management.repository.spec.BookSpecification;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -35,11 +42,35 @@ public class BookService {
         this.auditLogService = auditLogService;
     }
 
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "title", "publishYear", "availableQuantity", "createdAt");
+
     public List<BookResponse> getAllBooks() {
         return bookRepository.findAll()
                 .stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
+    }
+
+    public PageResponse<BookResponse> searchBooksPaged(
+            String keyword,
+            Long authorId,
+            Long categoryId,
+            Boolean availableOnly,
+            Integer publishYearFrom,
+            Integer publishYearTo,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir) {
+        String safeSort = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "id";
+        Sort.Direction direction = "desc".equalsIgnoreCase(sortDir) ? Sort.Direction.DESC : Sort.Direction.ASC;
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by(direction, safeSort));
+
+        Page<BookResponse> result = bookRepository.findAll(
+                BookSpecification.filter(keyword, authorId, categoryId, availableOnly, publishYearFrom, publishYearTo),
+                pageable
+        ).map(this::convertToResponse);
+        return PageResponse.from(result);
     }
 
     public BookResponse getBookById(Long id) {

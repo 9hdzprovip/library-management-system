@@ -4,6 +4,7 @@ import com.project2.library_management.dto.request.BorrowBookRequest;
 import com.project2.library_management.dto.request.BorrowDecisionRequest;
 import com.project2.library_management.dto.request.UserBorrowRequest;
 import com.project2.library_management.dto.response.BorrowRecordResponse;
+import com.project2.library_management.dto.response.PageResponse;
 import com.project2.library_management.entity.Book;
 import com.project2.library_management.entity.BorrowRecord;
 import com.project2.library_management.entity.User;
@@ -15,8 +16,12 @@ import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.BorrowRecordRepository;
 import com.project2.library_management.repository.UserRepository;
+import com.project2.library_management.repository.spec.BorrowRecordSpecification;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,6 +79,35 @@ public class BorrowRecordService {
                 .stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
+    }
+
+    public PageResponse<BorrowRecordResponse> getBorrowRecordsPaged(
+            BorrowStatus status,
+            Long userId,
+            Long bookId,
+            String keyword,
+            int page,
+            int size) {
+        Pageable pageable = PageRequest.of(
+                Math.max(0, page),
+                Math.min(Math.max(1, size), 100),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))
+        );
+        return PageResponse.from(borrowRecordRepository.findAll(
+                BorrowRecordSpecification.filter(status, userId, bookId, keyword),
+                pageable
+        ).map(this::convertToResponse));
+    }
+
+    public PageResponse<BorrowRecordResponse> getMyBorrowRecordsPaged(
+            String username,
+            BorrowStatus status,
+            String keyword,
+            int page,
+            int size) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng"));
+        return getBorrowRecordsPaged(status, user.getId(), null, keyword, page, size);
     }
 
     public BorrowRecordResponse getBorrowRecordById(Long id) {

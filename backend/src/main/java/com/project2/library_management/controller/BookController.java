@@ -3,6 +3,7 @@ package com.project2.library_management.controller;
 import com.project2.library_management.dto.request.BookRequest;
 import com.project2.library_management.dto.response.BookResponse;
 import com.project2.library_management.dto.response.MessageResponse;
+import com.project2.library_management.dto.response.PageResponse;
 import com.project2.library_management.dto.response.UpdateResponse;
 import com.project2.library_management.service.BookService;
 import jakarta.validation.Valid;
@@ -26,6 +27,24 @@ public class BookController {
     @GetMapping
     public ResponseEntity<List<BookResponse>> getAllBooks() {
         return ResponseEntity.ok(bookService.getAllBooks());
+    }
+
+    @GetMapping("/paged")
+    public ResponseEntity<PageResponse<BookResponse>> getBooksPaged(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long authorId,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Boolean availableOnly,
+            @RequestParam(required = false) Integer publishYearFrom,
+            @RequestParam(required = false) Integer publishYearTo,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir) {
+        return ResponseEntity.ok(bookService.searchBooksPaged(
+                keyword, authorId, categoryId, availableOnly, publishYearFrom, publishYearTo,
+                page, size, sortBy, sortDir
+        ));
     }
 
     @GetMapping("/search")
