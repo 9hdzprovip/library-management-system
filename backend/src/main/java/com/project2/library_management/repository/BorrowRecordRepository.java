@@ -56,4 +56,13 @@ public interface BorrowRecordRepository extends JpaRepository<BorrowRecord, Long
 
     @EntityGraph(attributePaths = {"user", "book"})
     List<BorrowRecord> findByStatusAndDueDateBetween(BorrowStatus status, LocalDate start, LocalDate end);
+
+    long countByStatus(BorrowStatus status);
+
+    @EntityGraph(attributePaths = {"user", "book"})
+    List<BorrowRecord> findTop5ByOrderByCreatedAtDesc();
+
+    @Query("SELECT br.book.id, br.book.title, COUNT(br.id) as cnt FROM BorrowRecord br " +
+            "GROUP BY br.book.id, br.book.title ORDER BY cnt DESC")
+    List<Object[]> findTopBorrowedBooks(Pageable pageable);
 }

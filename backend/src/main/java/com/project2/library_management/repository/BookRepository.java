@@ -41,4 +41,10 @@ public interface BookRepository extends JpaRepository<Book, Long>, JpaSpecificat
 
     @EntityGraph(attributePaths = {"author", "category"})
     List<Book> findByCategoryId(Long categoryId);
+
+    @Query("SELECT COALESCE(SUM(b.availableQuantity), 0) FROM Book b")
+    long sumAvailableQuantity();
+
+    @Query("SELECT COALESCE(SUM(b.quantity), 0) FROM Book b")
+    long sumTotalQuantity();
 }
