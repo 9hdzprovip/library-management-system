@@ -1,16 +1,9 @@
 import axiosClient from './axiosClient';
 
-export const login = (data) => {
-  return axiosClient.post('/auth/login', data);
-};
+export const login = (data) => axiosClient.post('/auth/login', data);
+export const register = (data) => axiosClient.post('/auth/register', data);
+export const refresh = (refreshToken) => axiosClient.post('/auth/refresh', { refreshToken });
+export const logout = (refreshToken) => axiosClient.post('/auth/logout', { refreshToken });
 
-export const register = (data) => {
-  return axiosClient.post('/auth/register', data);
-};
-
-const authApi = {
-  login,
-  register,
-};
-
+const authApi = { login, register, refresh, logout };
 export default authApi;

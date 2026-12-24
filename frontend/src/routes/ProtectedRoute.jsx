@@ -1,12 +1,8 @@
 import { Navigate, Outlet } from 'react-router-dom';
-
-function getCurrentRole() {
-  return (localStorage.getItem('role') || 'USER').toUpperCase();
-}
+import { getSession } from '../utils/session';
 
 function ProtectedRoute({ children, allowedRoles = [] }) {
-  const token = localStorage.getItem('token');
-  const role = getCurrentRole();
+  const { token, role } = getSession();
 
   if (!token) {
     return <Navigate to="/login" replace />;

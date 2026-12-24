@@ -1,42 +1,11 @@
 import axiosClient from './axiosClient';
 
-export const getAll = () => {
-  return axiosClient.get('/users');
-};
+export const getMe = () => axiosClient.get('/users/me');
+export const getAll = () => axiosClient.get('/users');
+export const getById = (id) => axiosClient.get(`/users/${id}`);
+export const create = (data) => axiosClient.post('/users', data);
+export const update = (id, data) => axiosClient.put(`/users/${id}`, data);
+export const remove = (id) => axiosClient.delete(`/users/${id}`);
 
-export const getById = (id) => {
-  return axiosClient.get(`/users/${id}`);
-};
-
-export const create = (data) => {
-  return axiosClient.post('/users', data);
-};
-
-export const update = (id, data) => {
-  return axiosClient.put(`/users/${id}`, data);
-};
-
-const remove = (id) => {
-  return axiosClient.delete(`/users/${id}`);
-};
-
-export { remove as delete };
-
-export const fetchUsers = getAll;
-export const createUser = create;
-export const updateUser = update;
-export const deleteUser = remove;
-
-const userApi = {
-  getAll,
-  getById,
-  create,
-  update,
-  delete: remove,
-  fetchUsers,
-  createUser,
-  updateUser,
-  deleteUser,
-};
-
+const userApi = { getMe, getAll, getById, create, update, delete: remove };
 export default userApi;
