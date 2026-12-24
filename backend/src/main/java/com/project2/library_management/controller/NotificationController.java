@@ -6,6 +6,7 @@ import com.project2.library_management.service.NotificationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,17 +23,20 @@ public class NotificationController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<NotificationResponse> createNotification(@Valid @RequestBody NotificationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(notificationService.createNotification(request));
     }
 
     @GetMapping("/my")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<NotificationResponse>> getMyNotifications(Authentication authentication) {
         String username = authentication.getName();
         return ResponseEntity.ok(notificationService.getMyNotifications(username));
     }
 
     @PutMapping("/{id}/read")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<NotificationResponse> markAsRead(@PathVariable Long id, Authentication authentication) {
         String username = authentication.getName();
         return ResponseEntity.ok(notificationService.markAsRead(id, username));

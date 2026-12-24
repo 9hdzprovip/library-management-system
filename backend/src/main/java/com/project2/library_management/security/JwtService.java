@@ -1,9 +1,11 @@
 package com.project2.library_management.security;
 
-import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
@@ -14,23 +16,31 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    private static final long EXPIRATION_MILLIS = 24L * 60 * 60 * 1000;
-
-    // Secret key tạm thời, đủ dài để dùng với HMAC SHA.
-    private static final String SECRET_KEY = "library-management-secret-key-change-this-later-please-2026";
-
+    private final long accessExpirationMs;
     private final SecretKey signingKey;
 
-    public JwtService() {
-        this.signingKey = Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+    public JwtService(
+            @Value("${app.jwt.secret}") String secret,
+            @Value("${app.jwt.access-expiration-ms:900000}") long accessExpirationMs) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("app.jwt.secret must be at least 32 bytes long");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.accessExpirationMs = accessExpirationMs;
     }
 
     public String generateToken(UserDetails userDetails) {
         Date issuedAt = new Date();
-        Date expiration = new Date(issuedAt.getTime() + EXPIRATION_MILLIS);
+        Date expiration = new Date(issuedAt.getTime() + accessExpirationMs);
+
+        String role = userDetails.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .findFirst()
+                .orElse("ROLE_USER");
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim("role", role)
                 .issuedAt(issuedAt)
                 .expiration(expiration)
                 .signWith(signingKey)

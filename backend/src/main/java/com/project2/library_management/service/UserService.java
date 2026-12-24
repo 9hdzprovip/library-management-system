@@ -38,16 +38,30 @@ public class UserService {
         return convertToResponse(user);
     }
 
+    public UserResponse getUserByUsername(String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng: " + username));
+        return convertToResponse(user);
+    }
+
     public UserResponse createUser(UserRequest request) {
-        User user = new User();
-        user.setUsername(request.getUsername());
-        if (request.getPassword() != null) {
-            user.setPassword(passwordEncoder.encode(request.getPassword()));
+        String normalizedUsername = request.getUsername().trim();
+        String normalizedEmail = request.getEmail() != null ? request.getEmail().trim().toLowerCase() : null;
+
+        if (userRepository.existsByUsername(normalizedUsername)) {
+            throw new IllegalArgumentException("Tên đăng nhập đã tồn tại");
         }
-        user.setFullName(request.getFullName());
-        user.setEmail(request.getEmail());
+        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException("Email đã tồn tại");
+        }
+
+        User user = new User();
+        user.setUsername(normalizedUsername);
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setFullName(request.getFullName().trim());
+        user.setEmail(normalizedEmail);
         user.setRole(request.getRole());
-        
+
         User savedUser = userRepository.save(user);
         return convertToResponse(savedUser);
     }
@@ -57,10 +71,15 @@ public class UserService {
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng với id = " + id));
         boolean isChanged = false;
 
-        // Update only if the new value is provided and different.
-        if (request.getUsername() != null && !Objects.equals(oldUser.getUsername(), request.getUsername())) {
-            oldUser.setUsername(request.getUsername());
-            isChanged = true;
+        if (request.getUsername() != null) {
+            String nextUsername = request.getUsername().trim();
+            if (!Objects.equals(oldUser.getUsername(), nextUsername)) {
+                if (userRepository.existsByUsername(nextUsername)) {
+                    throw new IllegalArgumentException("Tên đăng nhập đã tồn tại");
+                }
+                oldUser.setUsername(nextUsername);
+                isChanged = true;
+            }
         }
 
         if (request.getPassword() != null && !request.getPassword().isEmpty()) {
@@ -71,14 +90,23 @@ public class UserService {
             }
         }
 
-        if (request.getFullName() != null && !Objects.equals(oldUser.getFullName(), request.getFullName())) {
-            oldUser.setFullName(request.getFullName());
-            isChanged = true;
+        if (request.getFullName() != null) {
+            String nextFullName = request.getFullName().trim();
+            if (!Objects.equals(oldUser.getFullName(), nextFullName)) {
+                oldUser.setFullName(nextFullName);
+                isChanged = true;
+            }
         }
 
-        if (request.getEmail() != null && !Objects.equals(oldUser.getEmail(), request.getEmail())) {
-            oldUser.setEmail(request.getEmail());
-            isChanged = true;
+        if (request.getEmail() != null) {
+            String nextEmail = request.getEmail().trim().toLowerCase();
+            if (!Objects.equals(oldUser.getEmail(), nextEmail)) {
+                if (userRepository.existsByEmail(nextEmail)) {
+                    throw new IllegalArgumentException("Email đã tồn tại");
+                }
+                oldUser.setEmail(nextEmail);
+                isChanged = true;
+            }
         }
 
         if (request.getRole() != null && !Objects.equals(oldUser.getRole(), request.getRole())) {
