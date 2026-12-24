@@ -398,6 +398,16 @@ public class BorrowRecordService {
         overdueRecords.forEach(record -> record.setStatus(BorrowStatus.OVERDUE));
         if (!overdueRecords.isEmpty()) {
             borrowRecordRepository.saveAll(overdueRecords);
+            for (BorrowRecord record : overdueRecords) {
+                eventPublisher.publishEvent(new UserNotificationEvent(
+                        record.getUser().getId(),
+                        NotificationType.OVERDUE,
+                        record.getId(),
+                        "Sách đã quá hạn trả",
+                        "Phiếu mượn #" + record.getId() + " cho cuốn \"" + record.getBook().getTitle()
+                                + "\" đã quá hạn từ ngày " + record.getDueDate() + "."
+                ));
+            }
         }
         return overdueRecords.stream()
                 .map(this::convertToResponse)
