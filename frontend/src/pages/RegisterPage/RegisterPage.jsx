@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import authApi from '../../api/authApi';
 import Button from '../../components/common/Button/Button';
 import { saveSession } from '../../utils/session';
@@ -13,6 +14,7 @@ function RegisterPage() {
     email: '',
     password: '',
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -48,8 +50,8 @@ function RegisterPage() {
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="auth-form__header">
-        <h2>Đăng ký tài khoản bạn đọc</h2>
-        <p>Tài khoản tự đăng ký được cấp quyền Độc giả (USER) để tra cứu, mượn và đặt giữ chỗ sách.</p>
+        <h2>Đăng ký bạn đọc</h2>
+        <p>Tạo tài khoản để tra cứu, mượn sách và đặt giữ chỗ.</p>
       </div>
 
       {error && (
@@ -109,20 +111,30 @@ function RegisterPage() {
         <label className="form-field__label" htmlFor="reg-password">
           Mật khẩu
         </label>
-        <input
-          id="reg-password"
-          className="control-input"
-          type="password"
-          autoComplete="new-password"
-          value={form.password}
-          onChange={(e) => updateField('password', e.target.value)}
-          placeholder="Tối thiểu 6 ký tự"
-          required
-        />
+        <div className="password-input-wrap">
+          <input
+            id="reg-password"
+            className="control-input"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
+            value={form.password}
+            onChange={(e) => updateField('password', e.target.value)}
+            placeholder="Tối thiểu 6 ký tự"
+            required
+          />
+          <button
+            type="button"
+            className="password-toggle-btn"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          >
+            {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+        </div>
       </div>
 
-      <Button type="submit" variant="primary" size="lg" loading={loading}>
-        {loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản bạn đọc'}
+      <Button type="submit" variant="primary" size="lg" loading={loading} className="auth-form__submit">
+        {loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'}
       </Button>
 
       <p className="auth-form__footer">

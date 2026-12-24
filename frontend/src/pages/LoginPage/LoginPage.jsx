@@ -42,7 +42,7 @@ function LoginPage() {
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="auth-form__header">
         <h2>Đăng nhập</h2>
-        <p>Cổng thông tin Thư viện Tạ Quang Bửu — Đại học Bách Khoa Hà Nội.</p>
+        <p>Sử dụng tài khoản bạn đọc hoặc cán bộ thư viện.</p>
       </div>
 
       {error && (
@@ -105,7 +105,7 @@ function LoginPage() {
         <span className="auth-form__help">Quên mật khẩu? Liên hệ quầy thủ thư</span>
       </div>
 
-      <Button type="submit" variant="primary" size="lg" loading={loading}>
+      <Button type="submit" variant="primary" size="lg" loading={loading} className="auth-form__submit">
         {loading ? 'Đang xác thực...' : 'Đăng nhập'}
       </Button>
 
