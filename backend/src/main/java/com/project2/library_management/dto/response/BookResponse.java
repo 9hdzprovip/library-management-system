@@ -6,6 +6,7 @@ public class BookResponse {
 
     private Long id;
     private String isbn;
+    private String coverUrl;
     private String title;
     private String description;
     private String publisher;
@@ -21,11 +22,12 @@ public class BookResponse {
     public BookResponse() {
     }
 
-    public BookResponse(Long id, String isbn, String title, String description, String publisher, Integer publishYear,
+    public BookResponse(Long id, String isbn, String coverUrl, String title, String description, String publisher, Integer publishYear,
                         Integer quantity, Integer availableQuantity, Long authorId, String authorName,
                         Long categoryId, String categoryName, LocalDateTime createdAt) {
         this.id = id;
         this.isbn = isbn;
+        this.coverUrl = coverUrl;
         this.title = title;
         this.description = description;
         this.publisher = publisher;
@@ -53,6 +55,14 @@ public class BookResponse {
 
     public void setIsbn(String isbn) {
         this.isbn = isbn;
+    }
+
+    public String getCoverUrl() {
+        return coverUrl;
+    }
+
+    public void setCoverUrl(String coverUrl) {
+        this.coverUrl = coverUrl;
     }
 
     public String getTitle() {

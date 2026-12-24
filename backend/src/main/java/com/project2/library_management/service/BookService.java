@@ -84,7 +84,8 @@ public class BookService {
     @CacheEvict(value = "dashboardSummary", allEntries = true)
     public BookResponse createBook(BookRequest request) {
         Book book = new Book();
-        book.setIsbn(normalizeIsbn(request.getIsbn()));
+        book.setIsbn(normalizeText(request.getIsbn()));
+        book.setCoverUrl(normalizeText(request.getCoverUrl()));
         book.setTitle(request.getTitle());
         book.setDescription(request.getDescription());
         book.setPublisher(request.getPublisher());
@@ -120,8 +121,12 @@ public class BookService {
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + id));
         boolean isChanged = false;
 
-        if (request.getIsbn() != null && !Objects.equals(oldBook.getIsbn(), normalizeIsbn(request.getIsbn()))) {
-            oldBook.setIsbn(normalizeIsbn(request.getIsbn()));
+        if (request.getIsbn() != null && !Objects.equals(oldBook.getIsbn(), normalizeText(request.getIsbn()))) {
+            oldBook.setIsbn(normalizeText(request.getIsbn()));
+            isChanged = true;
+        }
+        if (request.getCoverUrl() != null && !Objects.equals(oldBook.getCoverUrl(), normalizeText(request.getCoverUrl()))) {
+            oldBook.setCoverUrl(normalizeText(request.getCoverUrl()));
             isChanged = true;
         }
 
@@ -230,17 +235,18 @@ public class BookService {
                 .collect(Collectors.toList());
     }
 
-    private String normalizeIsbn(String isbn) {
-        if (isbn == null || isbn.trim().isEmpty()) {
+    private String normalizeText(String value) {
+        if (value == null || value.trim().isEmpty()) {
             return null;
         }
-        return isbn.trim();
+        return value.trim();
     }
 
     private BookResponse convertToResponse(Book book) {
         return new BookResponse(
                 book.getId(),
                 book.getIsbn(),
+                book.getCoverUrl(),
                 book.getTitle(),
                 book.getDescription(),
                 book.getPublisher(),

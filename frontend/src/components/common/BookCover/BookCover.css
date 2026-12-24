@@ -1,0 +1,96 @@
+.book-cover {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-shell);
+  flex-shrink: 0;
+  aspect-ratio: 18 / 25;
+}
+
+.book-cover--xs {
+  width: 36px;
+}
+
+.book-cover--sm {
+  width: 56px;
+}
+
+.book-cover--md {
+  width: 88px;
+}
+
+.book-cover--lg {
+  width: 148px;
+}
+
+.book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.book-cover__fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  position: relative;
+  color: #ffffff;
+  padding: 8px;
+}
+
+.book-cover__spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.book-cover__meta {
+  padding-left: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.book-cover__pub {
+  font-size: 0.56rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-cover__title {
+  font-size: 0.72rem;
+  line-height: 1.2;
+  font-weight: 700;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.book-cover__author {
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-cover--xs .book-cover__pub,
+.book-cover--xs .book-cover__author,
+.book-cover--sm .book-cover__author {
+  display: none;
+}
+
+.book-cover--xs .book-cover__title {
+  font-size: 0.5rem;
+  -webkit-line-clamp: 2;
+}
