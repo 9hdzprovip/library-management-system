@@ -39,7 +39,7 @@ public class FineController {
     }
 
     @PutMapping("/{id}/waive")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<FineResponse> waiveFine(@PathVariable Long id, Authentication authentication) {
         return ResponseEntity.ok(fineService.waiveFine(id, authentication.getName()));
     }
