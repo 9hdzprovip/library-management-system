@@ -1,46 +1,34 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import AuthorTable from '../components/AuthorTable';
-import AuthorForm from '../components/AuthorForm';
-import Modal from '../../../components/common/Modal/Modal';
+import { useCallback, useEffect, useState } from 'react';
+import { Pencil, PenTool, Plus, Trash2 } from 'lucide-react';
+import authorApi from '../../../api/authorApi';
 import Button from '../../../components/common/Button/Button';
-import Input from '../../../components/common/Input/Input';
-import * as authorApi from '../../../api/authorApi';
-import '../styles/author.css';
-
-function getErrorMessage(error, fallback) {
-  return error?.message || fallback;
-}
-
-function sortById(data) {
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return [...data].sort((a, b) => Number(a.id) - Number(b.id));
-}
+import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
+import Modal from '../../../components/common/Modal/Modal';
+import { getSession, isStaffRole } from '../../../utils/session';
 
 function AuthorPage() {
-  const role = (localStorage.getItem('role') || 'USER').toUpperCase();
-  const isAdmin = role === 'ADMIN';
+  const { role } = getSession();
+  const isStaff = isStaffRole(role);
 
   const [authors, setAuthors] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [highlightedId, setHighlightedId] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [feedback, setFeedback] = useState('');
+
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingAuthor, setEditingAuthor] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [name, setName] = useState('');
+  const [biography, setBiography] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const loadAuthors = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
       const data = await authorApi.getAll();
-      setAuthors(sortById(data));
+      setAuthors(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể tải danh sách tác giả.'));
+      setError(err?.message || 'Không thể tải danh sách tác giả.');
     } finally {
       setLoading(false);
     }
@@ -50,143 +38,152 @@ function AuthorPage() {
     loadAuthors();
   }, [loadAuthors]);
 
-  useEffect(() => {
-    if (successMessage) {
-      const timer = setTimeout(() => {
-        setSuccessMessage('');
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successMessage]);
-
-  useEffect(() => {
-    if (highlightedId) {
-      const timer = setTimeout(() => {
-        const element = document.getElementById(`item-row-${highlightedId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 150);
-      
-      const clearTimer = setTimeout(() => {
-        setHighlightedId(null);
-      }, 3500);
-
-      return () => {
-        clearTimeout(timer);
-        clearTimeout(clearTimer);
-      };
-    }
-  }, [highlightedId]);
-
-  const filtered = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return authors;
-    return authors.filter((author) => author.name?.toLowerCase().includes(q));
-  }, [authors, searchTerm]);
-
-  function openAdd() {
+  function openModal(author = null) {
+    setEditing(author);
+    setName(author?.name || '');
+    setBiography(author?.biography || '');
     setError('');
-    setSuccessMessage('');
-    setEditingAuthor(null);
     setIsModalOpen(true);
   }
 
-  function openEdit(author) {
-    setError('');
-    setSuccessMessage('');
-    setEditingAuthor(author);
-    setIsModalOpen(true);
-  }
-
-  function closeModal() {
-    setIsModalOpen(false);
-    setEditingAuthor(null);
-  }
-
-  async function handleSave(authorData) {
+  async function handleSave(event) {
+    event.preventDefault();
+    if (!name.trim()) {
+      setError('Tên tác giả không được để trống.');
+      return;
+    }
     try {
+      setSaving(true);
       setError('');
-
-      if (editingAuthor) {
-        const response = await authorApi.update(editingAuthor.id, authorData);
-        setSuccessMessage(response?.message || 'Cập nhật tác giả thành công');
-
-        if (response?.updated) {
-          setHighlightedId(editingAuthor.id);
-          closeModal();
-          await loadAuthors();
-        }
+      if (editing) {
+        await authorApi.update(editing.id, { name: name.trim(), biography: biography.trim() });
+        setFeedback(`Đã cập nhật tác giả "${name.trim()}".`);
       } else {
-        const response = await authorApi.create(authorData);
-        setSuccessMessage('Thêm tác giả thành công');
-        if (response?.id) {
-          setHighlightedId(response.id);
-        }
-        closeModal();
-        await loadAuthors();
+        await authorApi.create({ name: name.trim(), biography: biography.trim() });
+        setFeedback(`Đã thêm tác giả "${name.trim()}".`);
       }
+      setIsModalOpen(false);
+      await loadAuthors();
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể lưu thông tin tác giả.'));
+      setError(err?.message || 'Không thể lưu tác giả.');
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleDelete(author) {
-    const confirmed = window.confirm(`Bạn có chắc muốn xóa tác giả "${author.name}"?`);
-    if (!confirmed) {
-      return;
-    }
-
+    if (!window.confirm(`Xóa tác giả "${author.name}"?`)) return;
     try {
       setError('');
       await authorApi.delete(author.id);
-      setSuccessMessage('Xóa tác giả thành công');
+      setFeedback(`Đã xóa tác giả "${author.name}".`);
       await loadAuthors();
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể xóa tác giả.'));
+      setError(err?.message || 'Không thể xóa tác giả đang có sách tham chiếu.');
     }
   }
 
   return (
-    <section className="author-page">
-      <div className="page-header page-header--space">
+    <section className="page-shell">
+      <header className="page-header">
         <div>
-          <h1>{isAdmin ? 'Quản lý tác giả' : 'Danh sách tác giả'}</h1>
-          <p>{isAdmin ? 'Danh sách và quản lý thông tin tác giả.' : 'Danh sách tác giả trong thư viện.'}</p>
+          <h1 className="page-header__title">Danh mục Tác giả</h1>
+          <p className="page-header__subtitle">Quản lý thông tin giảng viên, tác giả biên soạn giáo trình và sách chuyên khảo.</p>
         </div>
-
-        {isAdmin && (
-          <div className="page-actions">
-            <Button onClick={openAdd} variant="primary">Thêm tác giả</Button>
-          </div>
+        {isStaff && (
+          <Button variant="primary" onClick={() => openModal(null)}>
+            <Plus size={16} />
+            <span>Thêm tác giả</span>
+          </Button>
         )}
-      </div>
+      </header>
 
-      <div className="search-card">
-        <Input
-          icon={Search}
-          placeholder="Tìm theo tên tác giả..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-      </div>
+      {feedback && <div className="alert-banner alert-banner--success">{feedback}</div>}
+      {error && !isModalOpen && <div className="alert-banner alert-banner--error">{error}</div>}
 
-      {successMessage && !isModalOpen && <p className="author-page__success">{successMessage}</p>}
-      {error && !isModalOpen && <p className="author-page__error">{error}</p>}
+      {loading ? (
+        <TableSkeleton rows={5} columns={4} />
+      ) : authors.length === 0 ? (
+        <EmptyState icon={PenTool} title="Chưa có tác giả nào" description="Thêm tác giả để gán cho đầu sách mới." />
+      ) : (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tên tác giả</th>
+                <th>Tiểu sử / Đơn vị</th>
+                {isStaff && <th>Thao tác</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {authors.map((a) => (
+                <tr key={a.id}>
+                  <td className="mono">#{a.id}</td>
+                  <td>
+                    <strong>{a.name}</strong>
+                  </td>
+                  <td className="text-secondary">{a.biography || '—'}</td>
+                  {isStaff && (
+                    <td>
+                      <div className="data-table__actions">
+                        <Button size="sm" variant="secondary" onClick={() => openModal(a)}>
+                          <Pencil size={13} />
+                          <span>Sửa</span>
+                        </Button>
+                        <Button size="sm" variant="danger" onClick={() => handleDelete(a)}>
+                          <Trash2 size={13} />
+                          <span>Xóa</span>
+                        </Button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      <AuthorTable
-        authors={filtered}
-        loading={loading}
-        onEdit={openEdit}
-        onDelete={handleDelete}
-        isAdmin={isAdmin}
-        highlightedId={highlightedId}
-      />
-
-      <Modal title={editingAuthor ? 'Sửa tác giả' : 'Thêm tác giả'} isOpen={isModalOpen} onClose={closeModal}>
-        {successMessage && <p className="author-page__success author-page__success--modal">{successMessage}</p>}
-        {error && <p className="author-page__error author-page__error--modal">{error}</p>}
-        <AuthorForm initialData={editingAuthor} onCancel={closeModal} onSave={handleSave} />
+      <Modal
+        isOpen={isModalOpen}
+        title={editing ? 'Cập nhật tác giả' : 'Thêm tác giả mới'}
+        onClose={() => setIsModalOpen(false)}
+      >
+        <form className="form-stack" onSubmit={handleSave}>
+          {error && <div className="alert-banner alert-banner--error">{error}</div>}
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="author-name">
+              Tên tác giả *
+            </label>
+            <input
+              id="author-name"
+              className="control-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="author-bio">
+              Tiểu sử / Đơn vị công tác
+            </label>
+            <textarea
+              id="author-bio"
+              className="control-textarea"
+              value={biography}
+              onChange={(e) => setBiography(e.target.value)}
+            />
+          </div>
+          <div className="form-actions">
+            <Button variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              Lưu thông tin
+            </Button>
+          </div>
+        </form>
       </Modal>
     </section>
   );

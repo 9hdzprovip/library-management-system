@@ -1,267 +1,281 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  BookOpen,
-  PenTool,
-  Tags,
-  Users,
-  FileText,
   AlertTriangle,
-  Activity,
-  FileEdit,
-  CheckCircle,
-  Clock
+  BookOpen,
+  BookmarkCheck,
+  Clock,
+  Receipt,
+  Repeat,
+  Users,
 } from 'lucide-react';
-import * as authorApi from '../../api/authorApi';
-import * as bookApi from '../../api/bookApi';
-import * as borrowRecordApi from '../../api/borrowRecordApi';
-import * as categoryApi from '../../api/categoryApi';
-import * as userApi from '../../api/userApi';
+import borrowRecordApi from '../../api/borrowRecordApi';
+import dashboardApi from '../../api/dashboardApi';
+import fineApi from '../../api/fineApi';
+import reservationApi from '../../api/reservationApi';
+import Button from '../../components/common/Button/Button';
+import { TableSkeleton } from '../../components/common/Feedback/Feedback';
+import StatusBadge from '../../components/common/StatusBadge/StatusBadge';
+import { formatCurrencyVND, formatDate } from '../../utils/formatDate';
+import { getSession, isStaffRole } from '../../utils/session';
 import './DashboardPage.css';
 
-function StatCard({ label, value, className, icon: Icon }) {
+function MetricTile({ label, value, hint, icon: Icon, alert = false }) {
   return (
-    <div className={`stat-card ${className || ''}`}>
-      <div className="stat-card__main">
-        <div className="stat-card__value">{value}</div>
-        <div className="stat-card__label">{label}</div>
+    <div className={`metric-tile ${alert ? 'metric-tile--alert' : ''}`}>
+      <div className="metric-tile__head">
+        <span>{label}</span>
+        {Icon && <Icon size={16} />}
       </div>
-      {Icon && (
-        <div className="stat-card__icon-wrapper">
-          <Icon size={24} />
-        </div>
-      )}
+      <div className="metric-tile__value mono">{value}</div>
+      {hint && <div className="metric-tile__hint">{hint}</div>}
     </div>
   );
 }
 
-function getSafeArray(data) {
-  return Array.isArray(data) ? data : [];
-}
-
-// Map status to badge style & icon
-const statusConfig = {
-  BORROWED: { class: 'badge-primary', text: 'Đang mượn', icon: Clock },
-  RETURNED: { class: 'badge-success', text: 'Đã trả', icon: CheckCircle },
-  OVERDUE: { class: 'badge-danger', text: 'Quá hạn', icon: AlertTriangle },
-};
-
-function isForbidden(error) {
-  return error?.status === 403;
-}
-
-function isAdminUser() {
-  return (localStorage.getItem('role') || '').toUpperCase() === 'ADMIN';
-}
-
-function getLatestRecords(records) {
-  return [...records]
-    .sort((a, b) => {
-      const aTime = new Date(a.createdAt || a.borrowDate || 0).getTime();
-      const bTime = new Date(b.createdAt || b.borrowDate || 0).getTime();
-
-      if (aTime !== bTime) {
-        return bTime - aTime;
-      }
-
-      return Number(b.id || 0) - Number(a.id || 0);
-    })
-    .slice(0, 5);
-}
-
-function getUserDisplayName(record, users) {
-  const userId = record.userId ?? record.user?.id;
-  const matchedUser = users.find((user) => Number(user.id) === Number(userId));
-
-  return (
-    record.user?.fullName ||
-    record.user?.username ||
-    matchedUser?.fullName ||
-    matchedUser?.username ||
-    (userId ? `Người dùng #${userId}` : 'Không rõ người mượn')
-  );
-}
-
-function getBookTitle(record, books) {
-  const bookId = record.bookId ?? record.book?.id;
-  const matchedBook = books.find((book) => Number(book.id) === Number(bookId));
-
-  return record.book?.title || matchedBook?.title || (bookId ? `Sách #${bookId}` : 'Không rõ sách');
-}
-
 function DashboardPage() {
-  const [dashboardData, setDashboardData] = useState({
-    books: [],
-    authors: [],
-    categories: [],
-    users: [],
-    borrowRecords: [],
-    restrictedUsers: false,
-    restrictedBorrowRecords: false,
+  const { role, fullName, username } = getSession();
+  const isStaff = isStaffRole(role);
+
+  const [summary, setSummary] = useState(null);
+  const [readerStats, setReaderStats] = useState({
+    activeBorrows: 0,
+    overdueBorrows: 0,
+    waitingReservations: 0,
+    unpaidFines: 0,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [warning, setWarning] = useState('');
 
   useEffect(() => {
-    let isMounted = true;
+    let active = true;
 
-    async function loadDashboardData() {
-      setLoading(true);
-      setError('');
-      setWarning('');
-
-      const currentUserIsAdmin = isAdminUser();
-
+    async function load() {
       try {
-        if (currentUserIsAdmin) {
-          const [books, authors, categories, users, borrowRecords] = await Promise.all([
-            bookApi.getAll(),
-            authorApi.getAll(),
-            categoryApi.getAll(),
-            userApi.getAll(),
-            borrowRecordApi.getAll(),
+        setLoading(true);
+        setError('');
+        const sumData = await dashboardApi.getSummary();
+        if (!active) return;
+        setSummary(sumData);
+
+        if (!isStaff) {
+          const [myBorrows, myRes, myFines] = await Promise.all([
+            borrowRecordApi.getMyRecords(),
+            reservationApi.getMy(),
+            fineApi.getMy(),
           ]);
-
-          if (!isMounted) return;
-
-          setDashboardData({
-            books: getSafeArray(books),
-            authors: getSafeArray(authors),
-            categories: getSafeArray(categories),
-            users: getSafeArray(users),
-            borrowRecords: getSafeArray(borrowRecords),
-            restrictedUsers: false,
-            restrictedBorrowRecords: false,
-          });
-        } else {
-          // If USER role, only load what they can see
-          const [books, authors, categories] = await Promise.all([
-            bookApi.getAll(),
-            authorApi.getAll(),
-            categoryApi.getAll(),
-          ]);
-
-          if (!isMounted) return;
-
-          setDashboardData({
-            books: getSafeArray(books),
-            authors: getSafeArray(authors),
-            categories: getSafeArray(categories),
-            users: [],
-            borrowRecords: [],
-            restrictedUsers: true,
-            restrictedBorrowRecords: true,
+          if (!active) return;
+          const borrows = Array.isArray(myBorrows) ? myBorrows : [];
+          const resList = Array.isArray(myRes) ? myRes : [];
+          const fines = Array.isArray(myFines) ? myFines : [];
+          setReaderStats({
+            activeBorrows: borrows.filter((b) => b.status === 'BORROWED' || b.status === 'PENDING').length,
+            overdueBorrows: borrows.filter((b) => b.status === 'OVERDUE').length,
+            waitingReservations: resList.filter(
+              (r) => r.status === 'WAITING' || r.status === 'READY_FOR_PICKUP',
+            ).length,
+            unpaidFines: fines
+              .filter((f) => f.status === 'UNPAID')
+              .reduce((acc, f) => acc + Number(f.amount || 0), 0),
           });
         }
       } catch (err) {
-        if (!isMounted) return;
-        setError(err?.message || 'Không thể tải dữ liệu dashboard.');
-      } finally {
-        if (isMounted) {
-          setLoading(false);
+        if (active) {
+          setError(err?.message || 'Không thể tải dữ liệu tổng quan.');
         }
+      } finally {
+        if (active) setLoading(false);
       }
     }
 
-    loadDashboardData();
-
+    load();
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, []);
+  }, [isStaff]);
 
-  const stats = useMemo(() => {
-    const borrowedCount = dashboardData.borrowRecords.filter((record) => record.status === 'BORROWED').length;
-    const overdueCount = dashboardData.borrowRecords.filter((record) => record.status === 'OVERDUE').length;
-
-    return {
-      totalBooks: dashboardData.books.length,
-      totalAuthors: dashboardData.authors.length,
-      totalCategories: dashboardData.categories.length,
-      totalUsers: dashboardData.restrictedUsers ? '-' : dashboardData.users.length,
-      borrowed: dashboardData.restrictedBorrowRecords ? '-' : borrowedCount,
-      overdue: dashboardData.restrictedBorrowRecords ? '-' : overdueCount,
-    };
-  }, [dashboardData]);
-
-  const activities = useMemo(() => {
-    if (dashboardData.restrictedBorrowRecords) {
-      return [];
-    }
-
-    return getLatestRecords(dashboardData.borrowRecords).map((record) => ({
-      id: record.id,
-      bookTitle: getBookTitle(record, dashboardData.books),
-      userName: getUserDisplayName(record, dashboardData.users),
-      status: record.status || 'UNKNOWN',
-    }));
-  }, [dashboardData]);
-
-  const isAdmin = isAdminUser();
+  const maxBorrowCount = Math.max(
+    1,
+    ...(summary?.topBorrowedBooks || []).map((b) => Number(b.borrowCount || 0)),
+  );
 
   return (
-    <section className="dashboard-page">
-      <header className="dashboard-header">
-        <h1>Tổng quan hệ thống</h1>
+    <section className="page-shell">
+      <header className="page-header">
+        <div>
+          <h1 className="page-header__title">Xin chào, {fullName || username}</h1>
+          <p className="page-header__subtitle">
+            {isStaff
+              ? 'Tổng hợp trạng thái kho tài liệu, phiếu chờ duyệt, quá hạn và doanh thu phạt.'
+              : 'Theo dõi tình trạng tài liệu cá nhân, hàng đợi giữ chỗ và khám phá giáo trình Bách Khoa.'}
+          </p>
+        </div>
+
+        <div className="page-header__actions">
+          <Link to="/books">
+            <Button variant="primary">Tra cứu danh mục sách</Button>
+          </Link>
+          <Link to="/borrow-records">
+            <Button variant="secondary">
+              {isStaff ? 'Duyệt phiếu mượn' : 'Phiếu mượn của tôi'}
+            </Button>
+          </Link>
+        </div>
       </header>
 
-      {loading && <p className="dashboard-message dashboard-message--info">Đang tải dữ liệu dashboard...</p>}
-      {!loading && error && <p className="dashboard-message dashboard-message--error">{error}</p>}
-      {!loading && warning && <p className="dashboard-message dashboard-message--warning">{warning}</p>}
+      {error && <div className="alert-banner alert-banner--error">{error}</div>}
 
-      <div className="stats-grid">
-        <StatCard label="Tổng số sách" value={loading ? '...' : stats.totalBooks} className="stat-card--primary" icon={BookOpen} />
-        <StatCard label="Tổng tác giả" value={loading ? '...' : stats.totalAuthors} className="stat-card--indigo" icon={PenTool} />
-        <StatCard label="Tổng danh mục" value={loading ? '...' : stats.totalCategories} className="stat-card--success" icon={Tags} />
-        {isAdmin && <StatCard label="Tổng người dùng" value={loading ? '...' : stats.totalUsers} className="stat-card--warning" icon={Users} />}
-        {isAdmin && <StatCard label="Phiếu đang mượn" value={loading ? '...' : stats.borrowed} className="stat-card--info" icon={FileText} />}
-        {isAdmin && <StatCard label="Phiếu quá hạn" value={loading ? '...' : stats.overdue} className="stat-card--danger" icon={AlertTriangle} />}
-      </div>
+      {loading ? (
+        <TableSkeleton rows={4} columns={4} />
+      ) : summary ? (
+        <>
+          <div className="dashboard-metrics">
+            <MetricTile
+              label="Đầu sách trong kho"
+              value={summary.totalBooks}
+              hint={`${summary.availablePhysicalCopies} / ${summary.totalPhysicalCopies} bản sẵn sàng`}
+              icon={BookOpen}
+            />
+            {isStaff ? (
+              <>
+                <MetricTile
+                  label="Yêu cầu chờ duyệt"
+                  value={summary.pendingBorrows}
+                  hint="Phiếu PENDING cần xử lý"
+                  icon={Clock}
+                />
+                <MetricTile
+                  label="Đang cho mượn"
+                  value={summary.activeBorrows}
+                  hint={`Giữ chỗ hoạt động: ${summary.activeReservations}`}
+                  icon={Repeat}
+                />
+                <MetricTile
+                  label="Phiếu quá hạn"
+                  value={summary.overdueBorrows}
+                  hint={`Tổng độc giả & NV: ${summary.totalUsers}`}
+                  icon={AlertTriangle}
+                  alert={summary.overdueBorrows > 0}
+                />
+                <MetricTile
+                  label="Phạt chưa thu"
+                  value={formatCurrencyVND(summary.unpaidFinesTotal)}
+                  hint="Tích lũy từ phiếu trễ/mất"
+                  icon={Receipt}
+                  alert={Number(summary.unpaidFinesTotal || 0) > 0}
+                />
+                <MetricTile
+                  label="Biên mục & Tài khoản"
+                  value={summary.totalUsers}
+                  hint={`${summary.totalAuthors} tác giả · ${summary.totalCategories} thể loại`}
+                  icon={Users}
+                />
+              </>
+            ) : (
+              <>
+                <MetricTile
+                  label="Đang mượn / Chờ duyệt"
+                  value={`${readerStats.activeBorrows} / 5`}
+                  hint="Hạn mức tối đa 5 cuốn"
+                  icon={Repeat}
+                />
+                <MetricTile
+                  label="Giữ chỗ hàng đợi"
+                  value={readerStats.waitingReservations}
+                  hint="Lượt đặt giữ chỗ hoạt động"
+                  icon={BookmarkCheck}
+                />
+                <MetricTile
+                  label="Sách quá hạn"
+                  value={readerStats.overdueBorrows}
+                  hint={`Phạt chưa đóng: ${formatCurrencyVND(readerStats.unpaidFines)}`}
+                  icon={AlertTriangle}
+                  alert={readerStats.overdueBorrows > 0 || readerStats.unpaidFines > 0}
+                />
+              </>
+            )}
+          </div>
 
-      {isAdmin && (
-        <div className="content-grid">
-          <section className="panel activity-panel">
-            <div className="panel-header">
-              <Activity className="panel-icon panel-icon--activity" size={20} />
-              <h2>Hoạt động gần đây</h2>
-            </div>
-            <ul className="activity-list">
-              {loading && <li className="activity-item">Đang tải hoạt động gần đây...</li>}
-
-              {!loading && dashboardData.restrictedBorrowRecords && (
-                <li className="activity-item activity-item--muted">Bạn không có quyền xem hoạt động mượn trả gần đây.</li>
-              )}
-
-              {!loading && !dashboardData.restrictedBorrowRecords && activities.length === 0 && (
-                <li className="activity-item activity-item--muted">Chưa có hoạt động mượn trả gần đây.</li>
-              )}
-
-              {!loading &&
-                !dashboardData.restrictedBorrowRecords &&
-                activities.map((activity) => {
-                  const config = statusConfig[activity.status] || { class: 'badge-primary', text: activity.status, icon: Clock };
-                  const StatusIcon = config.icon;
-
-                  return (
-                    <li key={activity.id} className="activity-item">
-                      <div className="activity-item__content">
-                        <div className="activity-item__details">
-                          <span className="activity-item__user">{activity.userName}</span>
-                          <span className="activity-item__action"> đã mượn cuốn </span>
-                          <strong className="activity-item__book">"{activity.bookTitle}"</strong>
+          <div className="dashboard-panels">
+            <section className="panel-box">
+              <div className="panel-box__head">
+                <h2>Tài liệu được mượn nhiều nhất</h2>
+                <Link to="/books" style={{ fontSize: '0.85rem', color: 'var(--accent-primary)', fontWeight: 600 }}>
+                  Xem kho sách
+                </Link>
+              </div>
+              {summary.topBorrowedBooks?.length > 0 ? (
+                <ul className="top-books-list">
+                  {summary.topBorrowedBooks.map((item) => {
+                    const pct = Math.round((Number(item.borrowCount || 0) / maxBorrowCount) * 100);
+                    return (
+                      <li key={item.bookId} className="top-book-row">
+                        <div className="top-book-row__labels">
+                          <span className="truncate" style={{ fontWeight: 600 }}>
+                            {item.title}
+                          </span>
+                          <span className="mono text-secondary">{item.borrowCount} lượt</span>
                         </div>
-                        <span className={`badge ${config.class} activity-item__badge`}>
-                          <StatusIcon size={12} style={{ marginRight: 4, display: 'inline-block', verticalAlign: 'middle' }} />
-                          {config.text}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-            </ul>
-          </section>
-        </div>
-      )}
+                        <div className="top-book-row__bar">
+                          <div className="top-book-row__fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-muted">Chưa có dữ liệu thống kê lượt mượn.</p>
+              )}
+            </section>
+
+            {isStaff && (
+              <section className="panel-box">
+                <div className="panel-box__head">
+                  <h2>Hoạt động lưu thông gần đây</h2>
+                  <Link
+                    to="/borrow-records"
+                    style={{ fontSize: '0.85rem', color: 'var(--accent-primary)', fontWeight: 600 }}
+                  >
+                    Tất cả phiếu
+                  </Link>
+                </div>
+                {summary.recentBorrows?.length > 0 ? (
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Độc giả</th>
+                          <th>Tài liệu</th>
+                          <th>Hạn trả</th>
+                          <th>Trạng thái</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {summary.recentBorrows.map((rec) => (
+                          <tr key={rec.id}>
+                            <td>
+                              <strong>{rec.fullName || rec.username}</strong>
+                            </td>
+                            <td className="truncate" style={{ maxWidth: 200 }}>
+                              {rec.bookTitle}
+                            </td>
+                            <td className="mono">{formatDate(rec.dueDate)}</td>
+                            <td>
+                              <StatusBadge status={rec.status} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-muted">Chưa có giao dịch mượn trả gần đây.</p>
+                )}
+              </section>
+            )}
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
