@@ -1,7 +1,9 @@
 package com.project2.library_management.controller;
 
 import com.project2.library_management.dto.request.UserRequest;
+import com.project2.library_management.dto.request.UserUpdateRequest;
 import com.project2.library_management.dto.response.MessageResponse;
+import com.project2.library_management.dto.response.ReaderSummaryResponse;
 import com.project2.library_management.dto.response.UpdateResponse;
 import com.project2.library_management.dto.response.UserResponse;
 import com.project2.library_management.service.UserService;
@@ -30,6 +32,13 @@ public class UserController {
 		return ResponseEntity.ok(userService.getUserByUsername(authentication.getName()));
 	}
 
+	@GetMapping("/readers")
+	@PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+	public ResponseEntity<List<ReaderSummaryResponse>> getReaders(
+			@RequestParam(required = false) String keyword) {
+		return ResponseEntity.ok(userService.getReaders(keyword));
+	}
+
 	@GetMapping
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<List<UserResponse>> getAllUsers() {
@@ -44,20 +53,28 @@ public class UserController {
 
 	@PostMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest request) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(userService.createUser(request));
+	public ResponseEntity<UserResponse> createUser(
+			@Valid @RequestBody UserRequest request,
+			Authentication authentication) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(userService.createUser(request, authentication.getName()));
 	}
 
 	@PutMapping("/{id}")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<UpdateResponse<UserResponse>> updateUser(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
-		return ResponseEntity.ok(userService.updateUser(id, request));
+	public ResponseEntity<UpdateResponse<UserResponse>> updateUser(
+			@PathVariable Long id,
+			@Valid @RequestBody UserUpdateRequest request,
+			Authentication authentication) {
+		return ResponseEntity.ok(userService.updateUser(id, request, authentication.getName()));
 	}
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<MessageResponse> deleteUser(@PathVariable Long id) {
-		userService.deleteUser(id);
+	public ResponseEntity<MessageResponse> deleteUser(
+			@PathVariable Long id,
+			Authentication authentication) {
+		userService.deleteUser(id, authentication.getName());
 		return ResponseEntity.ok(new MessageResponse("Xóa người dùng thành công"));
 	}
 }

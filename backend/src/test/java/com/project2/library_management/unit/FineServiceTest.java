@@ -8,6 +8,7 @@ import com.project2.library_management.entity.User;
 import com.project2.library_management.enums.FineStatus;
 import com.project2.library_management.enums.UserRole;
 import com.project2.library_management.event.UserNotificationEvent;
+import com.project2.library_management.exception.BusinessRuleException;
 import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.FineRepository;
 import com.project2.library_management.repository.UserRepository;
@@ -115,5 +116,19 @@ class FineServiceTest {
         assertEquals("librarian", paid.getProcessedBy());
 
         assertThrows(ResourceConflictException.class, () -> fineService.payFine(9L, "librarian"));
+    }
+
+    @Test
+    void waiveFine_throwsWhenProcessorTargetsOwnFine() {
+        User admin = new User(1L, "admin", "pwd", "Admin", "admin@edu.vn", UserRole.ADMIN, LocalDateTime.now());
+        Fine fine = new Fine();
+        fine.setId(10L);
+        fine.setUser(admin);
+        fine.setStatus(FineStatus.UNPAID);
+
+        when(fineRepository.findById(10L)).thenReturn(Optional.of(fine));
+
+        assertThrows(BusinessRuleException.class, () -> fineService.waiveFine(10L, "admin"));
+        verify(fineRepository, never()).save(any());
     }
 }

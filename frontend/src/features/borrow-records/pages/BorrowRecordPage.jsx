@@ -10,7 +10,7 @@ import Modal from '../../../components/common/Modal/Modal';
 import Pagination from '../../../components/common/Pagination/Pagination';
 import StatusBadge from '../../../components/common/StatusBadge/StatusBadge';
 import { formatDate } from '../../../utils/formatDate';
-import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
+import { getSession, isStaffRole } from '../../../utils/session';
 import BorrowForm from '../components/BorrowForm';
 
 const STATUS_TABS = [
@@ -23,9 +23,8 @@ const STATUS_TABS = [
 ];
 
 function BorrowRecordPage() {
-  const { role } = getSession();
+  const { role, username } = getSession();
   const isStaff = isStaffRole(role);
-  const isAdmin = isAdminRole(role);
 
   const [recordsPage, setRecordsPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [statusFilter, setStatusFilter] = useState('');
@@ -69,12 +68,12 @@ function BorrowRecordPage() {
   async function openCounterCheckout() {
     setError('');
     try {
-      const [bookList, userList] = await Promise.all([
+      const [bookList, readerList] = await Promise.all([
         bookApi.getAll(),
-        isAdmin ? userApi.getAll() : Promise.resolve([]),
+        userApi.getReaders(),
       ]);
       setBooks(Array.isArray(bookList) ? bookList : []);
-      setUsers(Array.isArray(userList) ? userList : []);
+      setUsers(Array.isArray(readerList) ? readerList : []);
       setIsCounterModalOpen(true);
     } catch (err) {
       setError(err?.message || 'Không thể tải danh sách sách/độc giả.');
@@ -141,12 +140,10 @@ function BorrowRecordPage() {
               <Clock size={15} />
               <span>Quét quá hạn</span>
             </Button>
-            {isAdmin && (
-              <Button variant="primary" onClick={openCounterCheckout}>
-                <Plus size={16} />
-                <span>Tạo phiếu tại quầy</span>
-              </Button>
-            )}
+            <Button variant="primary" onClick={openCounterCheckout}>
+              <Plus size={16} />
+              <span>Tạo phiếu tại quầy</span>
+            </Button>
           </div>
         )}
       </header>
@@ -259,7 +256,7 @@ function BorrowRecordPage() {
                   </td>
                   <td>
                     <div className="data-table__actions">
-                      {isStaff && rec.status === 'PENDING' && (
+                      {isStaff && rec.status === 'PENDING' && rec.username !== username && (
                         <>
                           <Button
                             size="sm"
@@ -287,7 +284,7 @@ function BorrowRecordPage() {
                         </>
                       )}
 
-                      {!isStaff && rec.status === 'PENDING' && (
+                      {rec.status === 'PENDING' && rec.username === username && (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -389,7 +386,7 @@ function BorrowRecordPage() {
       >
         {users.length === 0 ? (
           <p className="text-secondary">
-            Chức năng chọn độc giả trực tiếp cần quyền ADMIN, hoặc độc giả có thể tự gửi yêu cầu từ Danh mục sách để Thủ thư duyệt.
+            Chưa có tài khoản độc giả (USER) nào để lập phiếu mượn tại quầy.
           </p>
         ) : (
           <BorrowForm

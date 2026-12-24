@@ -10,8 +10,10 @@ import com.project2.library_management.enums.BorrowStatus;
 import com.project2.library_management.enums.UserRole;
 import com.project2.library_management.event.UserNotificationEvent;
 import com.project2.library_management.exception.BusinessRuleException;
+import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.BorrowRecordRepository;
+import com.project2.library_management.repository.FineRepository;
 import com.project2.library_management.repository.UserRepository;
 import com.project2.library_management.service.AuditLogService;
 import com.project2.library_management.service.BorrowRecordService;
@@ -42,6 +44,8 @@ class BorrowRecordServiceTest {
     @Mock
     private BookRepository bookRepository;
     @Mock
+    private FineRepository fineRepository;
+    @Mock
     private ReservationService reservationService;
     @Mock
     private FineService fineService;
@@ -60,12 +64,14 @@ class BorrowRecordServiceTest {
                 borrowRecordRepository,
                 userRepository,
                 bookRepository,
+                fineRepository,
                 reservationService,
                 fineService,
                 auditLogService,
                 eventPublisher,
                 5,
                 14,
+                30,
                 2
         );
         reader = new User(3L, "student1", "pwd", "Tran Van An", "an@edu.vn", UserRole.USER, LocalDateTime.now());
@@ -184,5 +190,46 @@ class BorrowRecordServiceTest {
         verify(fineService).createOverdueFineIfApplicable(overdue);
         verify(reservationService).promoteNextWaitingReservation(book);
         verify(auditLogService).record(eq("librarian"), eq("BORROW_RETURN"), eq("BORROW_RECORD"), eq(102L), anyString());
+    }
+
+    @Test
+    void requestBorrow_throwsWhenDueDateExceedsMaxBorrowDays() {
+        UserBorrowRequest req = new UserBorrowRequest();
+        req.setBookId(1L);
+        req.setDueDate(LocalDate.now().plusDays(45));
+
+        when(userRepository.findByUsername("student1")).thenReturn(Optional.of(reader));
+        when(bookRepository.findById(1L)).thenReturn(Optional.of(book));
+
+        assertThrows(BusinessRuleException.class, () -> borrowRecordService.requestBorrow("student1", req));
+    }
+
+    @Test
+    void approveBorrow_throwsWhenStaffTriesToSelfApprove() {
+        User librarian = new User(2L, "librarian", "pwd", "Thu Thu", "lib@edu.vn", UserRole.LIBRARIAN, LocalDateTime.now());
+        BorrowRecord pending = new BorrowRecord();
+        pending.setId(105L);
+        pending.setUser(librarian);
+        pending.setBook(book);
+        pending.setStatus(BorrowStatus.PENDING);
+
+        when(borrowRecordRepository.findByIdForUpdate(105L)).thenReturn(Optional.of(pending));
+
+        assertThrows(BusinessRuleException.class,
+                () -> borrowRecordService.approveBorrow(105L, "librarian", new BorrowDecisionRequest()));
+    }
+
+    @Test
+    void deleteBorrowRecord_throwsWhenFineExists() {
+        BorrowRecord returned = new BorrowRecord();
+        returned.setId(106L);
+        returned.setUser(reader);
+        returned.setStatus(BorrowStatus.RETURNED);
+
+        when(borrowRecordRepository.findById(106L)).thenReturn(Optional.of(returned));
+        when(fineRepository.findByBorrowRecordId(106L)).thenReturn(Optional.of(new com.project2.library_management.entity.Fine()));
+
+        assertThrows(ResourceConflictException.class, () -> borrowRecordService.deleteBorrowRecord(106L));
+        verify(borrowRecordRepository, never()).delete(any(BorrowRecord.class));
     }
 }

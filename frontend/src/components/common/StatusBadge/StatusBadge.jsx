@@ -15,9 +15,9 @@ const STATUS_MAP = {
   UNPAID: { label: 'Chưa đóng', tone: 'danger' },
   PAID: { label: 'Đã thanh toán', tone: 'success' },
   WAIVED: { label: 'Miễn giảm', tone: 'neutral' },
-  ADMIN: { label: 'ADMIN', tone: 'info' },
-  LIBRARIAN: { label: 'LIBRARIAN', tone: 'warning' },
-  USER: { label: 'USER', tone: 'neutral' },
+  ADMIN: { label: 'Quản trị viên', tone: 'info' },
+  LIBRARIAN: { label: 'Thủ thư', tone: 'warning' },
+  USER: { label: 'Độc giả', tone: 'neutral' },
 };
 
 function StatusBadge({ status, labelOverride }) {

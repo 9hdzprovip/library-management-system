@@ -131,6 +131,31 @@ class LibraryWorkflowIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(2))));
     }
 
+    @Test
+    void rbacMatrix_restrictsLibrarianFromAdminOnlyActions_whileAllowingReadersLookup() throws Exception {
+        String librarianToken = loginAndGetToken("librarian", "Librarian@123");
+
+        // Librarian can list readers (USER role only) for counter checkout
+        mockMvc.perform(get("/users/readers")
+                        .header("Authorization", "Bearer " + librarianToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(1))));
+
+        // Librarian cannot access full user management
+        mockMvc.perform(get("/users")
+                        .header("Authorization", "Bearer " + librarianToken))
+                .andExpect(status().isForbidden());
+
+        // Librarian cannot delete books or waive fines
+        mockMvc.perform(delete("/books/4")
+                        .header("Authorization", "Bearer " + librarianToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/fines/1/waive")
+                        .header("Authorization", "Bearer " + librarianToken))
+                .andExpect(status().isForbidden());
+    }
+
     private String registerAndGetToken(String username, String email) throws Exception {
         String body = String.format(
                 "{\"username\":\"%s\",\"password\":\"Password123\",\"fullName\":\"%s\",\"email\":\"%s\"}",

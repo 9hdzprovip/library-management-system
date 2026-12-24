@@ -6,7 +6,7 @@ Hệ thống Quản lý Thư viện được nâng cấp toàn diện từ bài 
 
 ## Tech Stack
 
-- **Backend**: Java 17, Spring Boot 4.0.5, Spring Data JPA (`Specification`, `@EntityGraph`, `@Lock`), Spring Security (JWT + `@PreAuthorize`), Flyway (`V1`–`V6`), Spring Scheduling, Spring Cache + Redis, `springdoc-openapi` (Swagger UI), Spring Boot Actuator.
+- **Backend**: Java 17, Spring Boot 4.0.5, Spring Data JPA (`Specification`, `@EntityGraph`, `@Lock`), Spring Security (JWT + `@PreAuthorize`), Flyway (`V1`–`V7`), Spring Scheduling, Spring Cache + Redis, `springdoc-openapi` (Swagger UI), Spring Boot Actuator.
 - **Database & Cache**: PostgreSQL 16, Redis 7.
 - **Frontend**: React 19, Vite 8, React Router 7, Axios (auto refresh-token retry interceptor), `lucide-react`.
 - **Testing & DevOps**: JUnit 5, Mockito, MockMvc, Testcontainers PostgreSQL 16 (including multi-threaded concurrency test), Docker & Docker Compose, GitHub Actions CI.

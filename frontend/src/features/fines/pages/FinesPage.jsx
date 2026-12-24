@@ -5,7 +5,7 @@ import Button from '../../../components/common/Button/Button';
 import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
 import StatusBadge from '../../../components/common/StatusBadge/StatusBadge';
 import { formatCurrencyVND, formatDateTime } from '../../../utils/formatDate';
-import { getSession, isStaffRole } from '../../../utils/session';
+import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
 
 const FINE_TABS = [
   { key: '', label: 'Tất cả' },
@@ -15,8 +15,9 @@ const FINE_TABS = [
 ];
 
 function FinesPage() {
-  const { role } = getSession();
+  const { role, username } = getSession();
   const isStaff = isStaffRole(role);
+  const isAdmin = isAdminRole(role);
 
   const [fines, setFines] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
@@ -143,7 +144,7 @@ function FinesPage() {
                   </td>
                   {isStaff && (
                     <td>
-                      {fine.status === 'UNPAID' && (
+                      {fine.status === 'UNPAID' && fine.username !== username && (
                         <div className="data-table__actions">
                           <Button
                             size="sm"
@@ -154,15 +155,17 @@ function FinesPage() {
                           >
                             Thu tiền
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() =>
-                              handleAction(() => fineApi.waive(fine.id), `Đã miễn giảm khoản phạt #${fine.id}.`)
-                            }
-                          >
-                            Miễn giảm
-                          </Button>
+                          {isAdmin && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                handleAction(() => fineApi.waive(fine.id), `Đã miễn giảm khoản phạt #${fine.id}.`)
+                              }
+                            >
+                              Miễn giảm
+                            </Button>
+                          )}
                         </div>
                       )}
                     </td>

@@ -7,9 +7,15 @@ import com.project2.library_management.dto.response.UpdateResponse;
 import com.project2.library_management.entity.Author;
 import com.project2.library_management.entity.Book;
 import com.project2.library_management.entity.Category;
+import com.project2.library_management.enums.BorrowStatus;
+import com.project2.library_management.enums.ReservationStatus;
+import com.project2.library_management.exception.BusinessRuleException;
+import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.AuthorRepository;
 import com.project2.library_management.repository.BookRepository;
+import com.project2.library_management.repository.BorrowRecordRepository;
 import com.project2.library_management.repository.CategoryRepository;
+import com.project2.library_management.repository.ReservationRepository;
 import com.project2.library_management.repository.spec.BookSpecification;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
@@ -19,6 +25,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -28,18 +35,31 @@ import java.util.stream.Collectors;
 @Service
 public class BookService {
 
+    private static final Set<BorrowStatus> ACTIVE_OUT_STATUSES =
+            EnumSet.of(BorrowStatus.BORROWED, BorrowStatus.OVERDUE);
+    private static final Set<BorrowStatus> ACTIVE_BORROW_STATUSES =
+            EnumSet.of(BorrowStatus.PENDING, BorrowStatus.BORROWED, BorrowStatus.OVERDUE);
+    private static final Set<ReservationStatus> ACTIVE_RESERVATION_STATUSES =
+            EnumSet.of(ReservationStatus.WAITING, ReservationStatus.READY_FOR_PICKUP);
+
     private final BookRepository bookRepository;
     private final AuthorRepository authorRepository;
     private final CategoryRepository categoryRepository;
+    private final BorrowRecordRepository borrowRecordRepository;
+    private final ReservationRepository reservationRepository;
     private final AuditLogService auditLogService;
 
     public BookService(BookRepository bookRepository,
                        AuthorRepository authorRepository,
                        CategoryRepository categoryRepository,
+                       BorrowRecordRepository borrowRecordRepository,
+                       ReservationRepository reservationRepository,
                        AuditLogService auditLogService) {
         this.bookRepository = bookRepository;
         this.authorRepository = authorRepository;
         this.categoryRepository = categoryRepository;
+        this.borrowRecordRepository = borrowRecordRepository;
+        this.reservationRepository = reservationRepository;
         this.auditLogService = auditLogService;
     }
 
@@ -161,9 +181,17 @@ public class BookService {
             isChanged = true;
         }
 
-        // Validate availableQuantity <= quantity
+        // Validate availableQuantity <= quantity and consistency with active loans
         if (oldBook.getAvailableQuantity() > oldBook.getQuantity()) {
             throw new IllegalArgumentException("Số lượng sách còn lại không được lớn hơn tổng số lượng sách");
+        }
+        long activeOut = borrowRecordRepository.countByBookIdAndStatusIn(id, ACTIVE_OUT_STATUSES);
+        if (oldBook.getQuantity() < activeOut) {
+            throw new BusinessRuleException("Tổng số lượng sách không thể nhỏ hơn số bản đang được mượn (" + activeOut + " bản)");
+        }
+        if (oldBook.getAvailableQuantity() > oldBook.getQuantity() - activeOut) {
+            throw new BusinessRuleException("Số bản sẵn sàng không thể vượt quá " + (oldBook.getQuantity() - activeOut)
+                    + " bản (hiện có " + activeOut + " bản đang được mượn)");
         }
 
         // Update author if authorId provided
@@ -198,10 +226,17 @@ public class BookService {
         return new UpdateResponse<>(message, isChanged, convertToResponse(savedBook));
     }
 
+    @Transactional
     @CacheEvict(value = "dashboardSummary", allEntries = true)
     public void deleteBook(Long id) {
         if (!bookRepository.existsById(id)) {
             throw new NoSuchElementException("Không tìm thấy sách với id = " + id);
+        }
+        if (borrowRecordRepository.existsByBookIdAndStatusIn(id, ACTIVE_BORROW_STATUSES)) {
+            throw new ResourceConflictException("Không thể xóa đầu sách đang có phiếu mượn hoạt động hoặc chờ duyệt");
+        }
+        if (reservationRepository.existsByBookIdAndStatusIn(id, ACTIVE_RESERVATION_STATUSES)) {
+            throw new ResourceConflictException("Không thể xóa đầu sách đang có độc giả đặt giữ chỗ trong hàng đợi");
         }
         bookRepository.deleteById(id);
         auditLogService.record(null, "BOOK_DELETE", "BOOK", id, "Deleted book id=" + id);

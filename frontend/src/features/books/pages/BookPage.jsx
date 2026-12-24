@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BookOpen, BookmarkPlus, LayoutGrid, List, Pencil, Plus, Trash2 } from 'lucide-react';
 import authorApi from '../../../api/authorApi';
 import bookApi from '../../../api/bookApi';
@@ -11,7 +12,7 @@ import Drawer from '../../../components/common/Drawer/Drawer';
 import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
 import Modal from '../../../components/common/Modal/Modal';
 import Pagination from '../../../components/common/Pagination/Pagination';
-import { getSession, isStaffRole } from '../../../utils/session';
+import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
 import BookForm from '../components/BookForm';
 import '../styles/book.css';
 
@@ -38,15 +39,20 @@ function AvailabilityMeter({ available, quantity }) {
   );
 }
 
-function defaultDueDateString() {
+function offsetDateString(days) {
   const d = new Date();
-  d.setDate(d.getDate() + 14);
+  d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function defaultDueDateString() {
+  return offsetDateString(14);
 }
 
 function BookPage() {
   const { role } = getSession();
   const isStaff = isStaffRole(role);
+  const isAdmin = isAdminRole(role);
 
   const [booksPage, setBooksPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [authors, setAuthors] = useState([]);
@@ -69,6 +75,8 @@ function BookPage() {
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('bookViewMode') || 'grid');
   const [selectedBook, setSelectedBook] = useState(null);
   const [borrowDueDate, setBorrowDueDate] = useState(defaultDueDateString);
+  const [minDueDate] = useState(() => offsetDateString(0));
+  const [maxDueDate] = useState(() => offsetDateString(30));
   const [borrowNotes, setBorrowNotes] = useState('');
   const [submittingAction, setSubmittingAction] = useState(false);
 
@@ -402,7 +410,11 @@ function BookPage() {
               <div className="book-item__foot">
                 <AvailabilityMeter available={book.availableQuantity} quantity={book.quantity} />
                 <div className="book-item__actions">
-                  {book.availableQuantity > 0 ? (
+                  {isStaff ? (
+                    <Button size="sm" variant="secondary" onClick={() => openDetail(book)}>
+                      Chi tiết
+                    </Button>
+                  ) : book.availableQuantity > 0 ? (
                     <Button size="sm" variant="primary" onClick={() => openDetail(book)}>
                       Mượn sách
                     </Button>
@@ -412,27 +424,27 @@ function BookPage() {
                     </Button>
                   )}
                   {isStaff && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title="Sửa đầu sách"
-                        onClick={() => {
-                          setEditingBook(book);
-                          setIsFormOpen(true);
-                        }}
-                      >
-                        <Pencil size={14} />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title="Xóa đầu sách"
-                        onClick={() => handleDeleteBook(book)}
-                      >
-                        <Trash2 size={14} />
-                      </Button>
-                    </>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title="Sửa đầu sách"
+                      onClick={() => {
+                        setEditingBook(book);
+                        setIsFormOpen(true);
+                      }}
+                    >
+                      <Pencil size={14} />
+                    </Button>
+                  )}
+                  {isAdmin && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title="Xóa đầu sách"
+                      onClick={() => handleDeleteBook(book)}
+                    >
+                      <Trash2 size={14} />
+                    </Button>
                   )}
                 </div>
               </div>
@@ -483,29 +495,35 @@ function BookPage() {
                   </td>
                   <td>
                     <div className="data-table__actions">
-                      <Button
-                        size="sm"
-                        variant={book.availableQuantity > 0 ? 'primary' : 'brass'}
-                        onClick={() => openDetail(book)}
-                      >
-                        {book.availableQuantity > 0 ? 'Yêu cầu mượn' : 'Đặt giữ chỗ'}
-                      </Button>
+                      {isStaff ? (
+                        <Button size="sm" variant="secondary" onClick={() => openDetail(book)}>
+                          Chi tiết
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant={book.availableQuantity > 0 ? 'primary' : 'brass'}
+                          onClick={() => openDetail(book)}
+                        >
+                          {book.availableQuantity > 0 ? 'Yêu cầu mượn' : 'Đặt giữ chỗ'}
+                        </Button>
+                      )}
                       {isStaff && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setEditingBook(book);
-                              setIsFormOpen(true);
-                            }}
-                          >
-                            Sửa
-                          </Button>
-                          <Button size="sm" variant="danger" onClick={() => handleDeleteBook(book)}>
-                            Xóa
-                          </Button>
-                        </>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setEditingBook(book);
+                            setIsFormOpen(true);
+                          }}
+                        >
+                          Sửa
+                        </Button>
+                      )}
+                      {isAdmin && (
+                        <Button size="sm" variant="danger" onClick={() => handleDeleteBook(book)}>
+                          Xóa
+                        </Button>
                       )}
                     </div>
                   </td>
@@ -577,18 +595,47 @@ function BookPage() {
             )}
 
             <div className="book-drawer__borrow">
-              {selectedBook.availableQuantity > 0 ? (
+              {isStaff ? (
+                <>
+                  <h4>Thao tác quản trị &amp; lưu thông</h4>
+                  <p className="text-secondary" style={{ fontSize: '0.88rem' }}>
+                    Để xuất sách cho độc giả tại quầy, vui lòng sử dụng chức năng tạo phiếu mượn trong trang Quản lý mượn trả.
+                  </p>
+                  <div className="data-table__actions" style={{ flexWrap: 'wrap' }}>
+                    <Link to="/borrow-records">
+                      <Button variant="primary" size="md">
+                        <BookOpen size={16} />
+                        <span>Đi tới Quản lý mượn trả</span>
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => {
+                        setEditingBook(selectedBook);
+                        setSelectedBook(null);
+                        setIsFormOpen(true);
+                      }}
+                    >
+                      <Pencil size={15} />
+                      <span>Chỉnh sửa tài liệu</span>
+                    </Button>
+                  </div>
+                </>
+              ) : selectedBook.availableQuantity > 0 ? (
                 <>
                   <h4>Gửi yêu cầu mượn trực tuyến</h4>
                   <div className="form-field">
                     <label className="form-field__label" htmlFor="req-due-date">
-                      Ngày hẹn trả dự kiến
+                      Ngày hẹn trả dự kiến (tối đa 30 ngày)
                     </label>
                     <input
                       id="req-due-date"
                       type="date"
                       className="control-input mono"
                       value={borrowDueDate}
+                      min={minDueDate}
+                      max={maxDueDate}
                       onChange={(e) => setBorrowDueDate(e.target.value)}
                     />
                   </div>

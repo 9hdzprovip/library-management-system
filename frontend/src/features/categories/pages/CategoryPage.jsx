@@ -4,11 +4,12 @@ import categoryApi from '../../../api/categoryApi';
 import Button from '../../../components/common/Button/Button';
 import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
 import Modal from '../../../components/common/Modal/Modal';
-import { getSession, isStaffRole } from '../../../utils/session';
+import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
 
 function CategoryPage() {
   const { role } = getSession();
   const isStaff = isStaffRole(role);
+  const isAdmin = isAdminRole(role);
 
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -134,10 +135,12 @@ function CategoryPage() {
                           <Pencil size={13} />
                           <span>Sửa</span>
                         </Button>
-                        <Button size="sm" variant="danger" onClick={() => handleDelete(c)}>
-                          <Trash2 size={13} />
-                          <span>Xóa</span>
-                        </Button>
+                        {isAdmin && (
+                          <Button size="sm" variant="danger" onClick={() => handleDelete(c)}>
+                            <Trash2 size={13} />
+                            <span>Xóa</span>
+                          </Button>
+                        )}
                       </div>
                     </td>
                   )}

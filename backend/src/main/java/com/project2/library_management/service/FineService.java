@@ -7,6 +7,7 @@ import com.project2.library_management.entity.User;
 import com.project2.library_management.enums.FineStatus;
 import com.project2.library_management.enums.NotificationType;
 import com.project2.library_management.event.UserNotificationEvent;
+import com.project2.library_management.exception.BusinessRuleException;
 import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.FineRepository;
 import com.project2.library_management.repository.UserRepository;
@@ -123,6 +124,9 @@ public class FineService {
         Fine fine = fineRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy khoản phạt với id = " + id));
 
+        if (processorUsername != null && processorUsername.equals(fine.getUser().getUsername())) {
+            throw new BusinessRuleException("Bạn không thể tự xác nhận thu hoặc miễn giảm khoản phạt của chính mình");
+        }
         if (fine.getStatus() != FineStatus.UNPAID) {
             throw new ResourceConflictException("Khoản phạt này đã được xử lý trước đó");
         }

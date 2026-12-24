@@ -6,8 +6,10 @@ import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/F
 import Modal from '../../../components/common/Modal/Modal';
 import StatusBadge from '../../../components/common/StatusBadge/StatusBadge';
 import { formatDate } from '../../../utils/formatDate';
+import { getSession } from '../../../utils/session';
 
 function UserPage() {
+  const { username: currentUsername } = getSession();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -76,11 +78,15 @@ function UserPage() {
       };
 
       if (editing) {
-        await userApi.update(editing.id, {
-          ...payload,
-          password: form.password ? form.password : '',
-        });
-        setFeedback(`Đã cập nhật tài khoản @${payload.username}.`);
+        const updatePayload = {
+          username: form.username.trim(),
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          role: form.role,
+          ...(form.password.trim() ? { password: form.password.trim() } : {}),
+        };
+        await userApi.update(editing.id, updatePayload);
+        setFeedback(`Đã cập nhật tài khoản @${updatePayload.username}.`);
       } else {
         await userApi.create(payload);
         setFeedback(`Đã tạo tài khoản @${payload.username} (${payload.role}).`);
@@ -161,7 +167,13 @@ function UserPage() {
                         <Pencil size={13} />
                         <span>Sửa</span>
                       </Button>
-                      <Button size="sm" variant="danger" onClick={() => handleDelete(u)}>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={u.username === currentUsername}
+                        title={u.username === currentUsername ? 'Không thể tự xóa tài khoản đang đăng nhập' : 'Xóa tài khoản'}
+                        onClick={() => handleDelete(u)}
+                      >
                         <Trash2 size={13} />
                         <span>Xóa</span>
                       </Button>
