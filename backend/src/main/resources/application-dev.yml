@@ -1,0 +1,7 @@
+spring:
+  jpa:
+    show-sql: true
+
+logging:
+  level:
+    com.project2.library_management: DEBUG
