@@ -1,93 +1,252 @@
 import { useEffect, useState } from 'react';
 import Button from '../../../components/common/Button/Button';
-import Input from '../../../components/common/Input/Input';
 
-function BookForm({ initialData = null, onSave, onCancel, authors = [], categories = [] }) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [publisher, setPublisher] = useState('');
-  const [publishYear, setPublishYear] = useState('');
-  const [quantity, setQuantity] = useState(0);
-  const [availableQuantity, setAvailableQuantity] = useState(0);
-  const [authorId, setAuthorId] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [error, setError] = useState('');
+function BookForm({ initialData, authors, categories, onSave, onCancel, saving }) {
+  const [form, setForm] = useState({
+    isbn: '',
+    title: '',
+    description: '',
+    publisher: '',
+    publishYear: new Date().getFullYear(),
+    quantity: 1,
+    availableQuantity: 1,
+    authorId: '',
+    categoryId: '',
+    coverUrl: '',
+  });
+  const [localError, setLocalError] = useState('');
 
   useEffect(() => {
     if (initialData) {
-      setTitle(initialData.title || '');
-      setDescription(initialData.description || '');
-      setPublisher(initialData.publisher || '');
-      setPublishYear(initialData.publishYear || '');
-      setQuantity(initialData.quantity ?? 0);
-      setAvailableQuantity(initialData.availableQuantity ?? 0);
-      setAuthorId(initialData.authorId ?? '');
-      setCategoryId(initialData.categoryId ?? '');
+      setForm({
+        isbn: initialData.isbn || '',
+        title: initialData.title || '',
+        description: initialData.description || '',
+        publisher: initialData.publisher || '',
+        publishYear: initialData.publishYear ?? new Date().getFullYear(),
+        quantity: initialData.quantity ?? 1,
+        availableQuantity: initialData.availableQuantity ?? 1,
+        authorId: initialData.authorId ? String(initialData.authorId) : '',
+        categoryId: initialData.categoryId ? String(initialData.categoryId) : '',
+        coverUrl: initialData.coverUrl || '',
+      });
     } else {
-      setTitle('');
-      setDescription('');
-      setPublisher('');
-      setPublishYear('');
-      setQuantity(0);
-      setAvailableQuantity(0);
-      setAuthorId('');
-      setCategoryId('');
+      setForm({
+        isbn: '',
+        title: '',
+        description: '',
+        publisher: '',
+        publishYear: new Date().getFullYear(),
+        quantity: 1,
+        availableQuantity: 1,
+        authorId: authors[0]?.id ? String(authors[0].id) : '',
+        categoryId: categories[0]?.id ? String(categories[0].id) : '',
+        coverUrl: '',
+      });
     }
-    setError('');
-  }, [initialData]);
+    setLocalError('');
+  }, [initialData, authors, categories]);
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    if (!title.trim()) return setError('Tiêu đề không được để trống');
-    if (quantity < 0) return setError('Số lượng phải >= 0');
-    if (availableQuantity < 0) return setError('Số lượng tồn phải >= 0');
-    if (availableQuantity > quantity) return setError('Số lượng tồn không thể lớn hơn tổng số lượng');
-    if (!authorId) return setError('Vui lòng chọn tác giả');
-    if (!categoryId) return setError('Vui lòng chọn danh mục');
+  function handleChange(field, value) {
+    setForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    const qty = Number(form.quantity);
+    const avail = Number(form.availableQuantity);
+
+    if (!form.title.trim()) {
+      setLocalError('Tiêu đề sách không được để trống.');
+      return;
+    }
+    if (!form.authorId || !form.categoryId) {
+      setLocalError('Vui lòng chọn tác giả và thể loại.');
+      return;
+    }
+    if (qty < 0 || avail < 0 || avail > qty) {
+      setLocalError('Số lượng còn lại phải từ 0 đến tổng số lượng.');
+      return;
+    }
 
     onSave({
-      title: title.trim(),
-      description: description.trim(),
-      publisher: publisher.trim(),
-      publishYear: publishYear ? Number(publishYear) : null,
-      quantity: Number(quantity),
-      availableQuantity: Number(availableQuantity),
-      authorId: Number(authorId),
-      categoryId: Number(categoryId),
+      isbn: form.isbn.trim() || null,
+      coverUrl: form.coverUrl.trim() || null,
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      publisher: form.publisher.trim() || null,
+      publishYear: form.publishYear ? Number(form.publishYear) : null,
+      quantity: qty,
+      availableQuantity: avail,
+      authorId: Number(form.authorId),
+      categoryId: Number(form.categoryId),
     });
   }
 
   return (
-    <form className="book-form" onSubmit={handleSubmit}>
-      <Input label="Tiêu đề" name="title" value={title} onChange={(e) => setTitle(e.target.value)} error={error} />
-      <Input label="Mô tả" name="description" value={description} onChange={(e) => setDescription(e.target.value)} />
-      <Input label="Nhà xuất bản" name="publisher" value={publisher} onChange={(e) => setPublisher(e.target.value)} />
-      <Input label="Năm xuất bản" name="publishYear" type="number" value={publishYear} onChange={(e) => setPublishYear(e.target.value)} />
+    <form className="form-stack" onSubmit={handleSubmit}>
+      {localError && <div className="alert-banner alert-banner--error">{localError}</div>}
 
-      <div className="book-form__row">
-        <Input label="Số lượng" name="quantity" type="number" min="0" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} />
-        <Input label="Số lượng tồn" name="availableQuantity" type="number" min="0" value={availableQuantity} onChange={(e) => setAvailableQuantity(Number(e.target.value))} />
+      <div className="form-grid-2">
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-title">
+            Tiêu đề sách *
+          </label>
+          <input
+            id="book-title"
+            className="control-input"
+            value={form.title}
+            onChange={(e) => handleChange('title', e.target.value)}
+            required
+          />
+        </div>
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-isbn">
+            Mã ISBN
+          </label>
+          <input
+            id="book-isbn"
+            className="control-input mono"
+            value={form.isbn}
+            onChange={(e) => handleChange('isbn', e.target.value)}
+            placeholder="978-6049500114"
+          />
+        </div>
       </div>
 
-      <label> Tác giả </label>
-      <select value={authorId} onChange={(e) => setAuthorId(e.target.value)}>
-        <option value="">Chọn tác giả</option>
-        {authors.map((a) => (
-          <option key={a.id} value={a.id}>{a.name}</option>
-        ))}
-      </select>
+      <div className="form-grid-2">
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-author">
+            Tác giả *
+          </label>
+          <select
+            id="book-author"
+            className="control-select"
+            value={form.authorId}
+            onChange={(e) => handleChange('authorId', e.target.value)}
+            required
+          >
+            <option value="">Chọn tác giả</option>
+            {authors.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
-      <label> Danh mục </label>
-      <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-        <option value="">Chọn danh mục</option>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>{c.name}</option>
-        ))}
-      </select>
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-category">
+            Thể loại *
+          </label>
+          <select
+            id="book-category"
+            className="control-select"
+            value={form.categoryId}
+            onChange={(e) => handleChange('categoryId', e.target.value)}
+            required
+          >
+            <option value="">Chọn thể loại</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
-      <div className="book-form__actions">
-        <Button type="button" variant="secondary" onClick={onCancel}>Hủy</Button>
-        <Button type="submit" variant="primary">Lưu</Button>
+      <div className="form-grid-2">
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-publisher">
+            Nhà xuất bản
+          </label>
+          <input
+            id="book-publisher"
+            className="control-input"
+            value={form.publisher}
+            onChange={(e) => handleChange('publisher', e.target.value)}
+            placeholder="NXB Bách Khoa Hà Nội"
+          />
+        </div>
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-year">
+            Năm xuất bản
+          </label>
+          <input
+            id="book-year"
+            type="number"
+            min="0"
+            className="control-input mono"
+            value={form.publishYear}
+            onChange={(e) => handleChange('publishYear', e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="form-grid-2">
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-qty">
+            Tổng số bản *
+          </label>
+          <input
+            id="book-qty"
+            type="number"
+            min="0"
+            className="control-input mono"
+            value={form.quantity}
+            onChange={(e) => handleChange('quantity', e.target.value)}
+            required
+          />
+        </div>
+        <div className="form-field">
+          <label className="form-field__label" htmlFor="book-avail">
+            Số bản hiện còn *
+          </label>
+          <input
+            id="book-avail"
+            type="number"
+            min="0"
+            className="control-input mono"
+            value={form.availableQuantity}
+            onChange={(e) => handleChange('availableQuantity', e.target.value)}
+            required
+          />
+        </div>
+      </div>
+
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="book-cover">
+          Đường dẫn ảnh bìa (URL hoặc /covers/...)
+        </label>
+        <input
+          id="book-cover"
+          className="control-input mono"
+          value={form.coverUrl}
+          onChange={(e) => handleChange('coverUrl', e.target.value)}
+          placeholder="/covers/hust-ctdl.jpg"
+        />
+      </div>
+
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="book-desc">
+          Mô tả tài liệu
+        </label>
+        <textarea
+          id="book-desc"
+          className="control-textarea"
+          value={form.description}
+          onChange={(e) => handleChange('description', e.target.value)}
+        />
+      </div>
+
+      <div className="form-actions">
+        <Button variant="secondary" onClick={onCancel}>
+          Hủy
+        </Button>
+        <Button type="submit" variant="primary" loading={saving}>
+          {initialData ? 'Lưu thay đổi' : 'Thêm đầu sách'}
+        </Button>
       </div>
     </form>
   );
