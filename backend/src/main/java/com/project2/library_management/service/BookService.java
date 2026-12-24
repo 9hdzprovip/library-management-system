@@ -22,13 +22,16 @@ public class BookService {
     private final BookRepository bookRepository;
     private final AuthorRepository authorRepository;
     private final CategoryRepository categoryRepository;
+    private final AuditLogService auditLogService;
 
     public BookService(BookRepository bookRepository,
                        AuthorRepository authorRepository,
-                       CategoryRepository categoryRepository) {
+                       CategoryRepository categoryRepository,
+                       AuditLogService auditLogService) {
         this.bookRepository = bookRepository;
         this.authorRepository = authorRepository;
         this.categoryRepository = categoryRepository;
+        this.auditLogService = auditLogService;
     }
 
     public List<BookResponse> getAllBooks() {
@@ -47,6 +50,7 @@ public class BookService {
 
     public BookResponse createBook(BookRequest request) {
         Book book = new Book();
+        book.setIsbn(normalizeIsbn(request.getIsbn()));
         book.setTitle(request.getTitle());
         book.setDescription(request.getDescription());
         book.setPublisher(request.getPublisher());
@@ -70,6 +74,8 @@ public class BookService {
         book.setCategory(category);
 
         Book savedBook = bookRepository.save(book);
+        auditLogService.record(null, "BOOK_CREATE", "BOOK", savedBook.getId(),
+                "Created book '" + savedBook.getTitle() + "', qty=" + savedBook.getQuantity());
         return convertToResponse(savedBook);
     }
 
@@ -77,6 +83,11 @@ public class BookService {
         Book oldBook = bookRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + id));
         boolean isChanged = false;
+
+        if (request.getIsbn() != null && !Objects.equals(oldBook.getIsbn(), normalizeIsbn(request.getIsbn()))) {
+            oldBook.setIsbn(normalizeIsbn(request.getIsbn()));
+            isChanged = true;
+        }
 
         // Update only if the new value is provided and different.
         if (request.getTitle() != null && !Objects.equals(oldBook.getTitle(), request.getTitle())) {
@@ -137,6 +148,11 @@ public class BookService {
         }
 
         Book savedBook = isChanged ? bookRepository.save(oldBook) : oldBook;
+        if (isChanged) {
+            auditLogService.record(null, "BOOK_UPDATE", "BOOK", savedBook.getId(),
+                    "Updated book '" + savedBook.getTitle() + "', qty=" + savedBook.getQuantity()
+                            + ", available=" + savedBook.getAvailableQuantity());
+        }
         String message = isChanged ? "Cập nhật sách thành công" : "Không có gì thay đổi";
         return new UpdateResponse<>(message, isChanged, convertToResponse(savedBook));
     }
@@ -146,6 +162,7 @@ public class BookService {
             throw new NoSuchElementException("Không tìm thấy sách với id = " + id);
         }
         bookRepository.deleteById(id);
+        auditLogService.record(null, "BOOK_DELETE", "BOOK", id, "Deleted book id=" + id);
     }
 
     public List<BookResponse> searchBooksByTitle(String title) {
@@ -176,9 +193,17 @@ public class BookService {
                 .collect(Collectors.toList());
     }
 
+    private String normalizeIsbn(String isbn) {
+        if (isbn == null || isbn.trim().isEmpty()) {
+            return null;
+        }
+        return isbn.trim();
+    }
+
     private BookResponse convertToResponse(Book book) {
         return new BookResponse(
                 book.getId(),
+                book.getIsbn(),
                 book.getTitle(),
                 book.getDescription(),
                 book.getPublisher(),

@@ -1,5 +1,6 @@
 package com.project2.library_management.dto.request;
 
+import com.project2.library_management.enums.NotificationType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -7,6 +8,10 @@ public class NotificationRequest {
 
     @NotNull(message = "ID người dùng không được để trống")
     private Long userId;
+
+    private NotificationType type = NotificationType.GENERAL;
+
+    private Long referenceId;
 
     @NotBlank(message = "Tiêu đề không được để trống")
     private String title;
@@ -23,6 +28,22 @@ public class NotificationRequest {
 
     public void setUserId(Long userId) {
         this.userId = userId;
+    }
+
+    public NotificationType getType() {
+        return type;
+    }
+
+    public void setType(NotificationType type) {
+        this.type = type;
+    }
+
+    public Long getReferenceId() {
+        return referenceId;
+    }
+
+    public void setReferenceId(Long referenceId) {
+        this.referenceId = referenceId;
     }
 
     public String getTitle() {

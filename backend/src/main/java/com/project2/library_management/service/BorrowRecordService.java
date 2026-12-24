@@ -1,35 +1,72 @@
 package com.project2.library_management.service;
 
 import com.project2.library_management.dto.request.BorrowBookRequest;
+import com.project2.library_management.dto.request.BorrowDecisionRequest;
+import com.project2.library_management.dto.request.UserBorrowRequest;
 import com.project2.library_management.dto.response.BorrowRecordResponse;
 import com.project2.library_management.entity.Book;
 import com.project2.library_management.entity.BorrowRecord;
 import com.project2.library_management.entity.User;
 import com.project2.library_management.enums.BorrowStatus;
+import com.project2.library_management.enums.NotificationType;
+import com.project2.library_management.event.UserNotificationEvent;
+import com.project2.library_management.exception.BusinessRuleException;
+import com.project2.library_management.exception.ResourceConflictException;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.BorrowRecordRepository;
 import com.project2.library_management.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 public class BorrowRecordService {
 
+    private static final Set<BorrowStatus> ACTIVE_QUOTA_STATUSES =
+            EnumSet.of(BorrowStatus.PENDING, BorrowStatus.BORROWED, BorrowStatus.OVERDUE);
+
     private final BorrowRecordRepository borrowRecordRepository;
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
+    private final ReservationService reservationService;
+    private final FineService fineService;
+    private final AuditLogService auditLogService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final int maxActiveBorrows;
+    private final int defaultBorrowDays;
+    private final int maxRenewals;
 
-    public BorrowRecordService(BorrowRecordRepository borrowRecordRepository,
-                               UserRepository userRepository,
-                               BookRepository bookRepository) {
+    public BorrowRecordService(
+            BorrowRecordRepository borrowRecordRepository,
+            UserRepository userRepository,
+            BookRepository bookRepository,
+            ReservationService reservationService,
+            FineService fineService,
+            AuditLogService auditLogService,
+            ApplicationEventPublisher eventPublisher,
+            @Value("${app.library.max-active-borrows:5}") int maxActiveBorrows,
+            @Value("${app.library.default-borrow-days:14}") int defaultBorrowDays,
+            @Value("${app.library.max-renewals:2}") int maxRenewals) {
         this.borrowRecordRepository = borrowRecordRepository;
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
+        this.reservationService = reservationService;
+        this.fineService = fineService;
+        this.auditLogService = auditLogService;
+        this.eventPublisher = eventPublisher;
+        this.maxActiveBorrows = maxActiveBorrows;
+        this.defaultBorrowDays = defaultBorrowDays;
+        this.maxRenewals = maxRenewals;
     }
 
     public List<BorrowRecordResponse> getAllBorrowRecords() {
@@ -41,77 +78,225 @@ public class BorrowRecordService {
 
     public BorrowRecordResponse getBorrowRecordById(Long id) {
         BorrowRecord borrowRecord = borrowRecordRepository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y phi\u1ebfu m\u01b0\u1ee3n v\u1edbi id = " + id));
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
         return convertToResponse(borrowRecord);
     }
 
     @Transactional
-    public BorrowRecordResponse borrowBook(BorrowBookRequest request) {
-        if (request.getUserId() == null) {
-            throw new IllegalArgumentException("User id must not be null");
+    public BorrowRecordResponse requestBorrow(String username, UserBorrowRequest request) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng: " + username));
+        Book book = bookRepository.findById(request.getBookId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + request.getBookId()));
+
+        LocalDate today = LocalDate.now();
+        LocalDate dueDate = request.getDueDate() != null ? request.getDueDate() : today.plusDays(defaultBorrowDays);
+        if (dueDate.isBefore(today)) {
+            throw new IllegalArgumentException("Ngày hẹn trả không được trước ngày hiện tại");
         }
 
-        if (request.getBookId() == null) {
-            throw new IllegalArgumentException("Book id must not be null");
+        validateBorrowEligibility(user.getId(), book);
+
+        BorrowRecord record = new BorrowRecord();
+        record.setUser(user);
+        record.setBook(book);
+        record.setBorrowDate(today);
+        record.setDueDate(dueDate);
+        record.setStatus(BorrowStatus.PENDING);
+        record.setRenewalCount(0);
+        record.setNotes(request.getNotes() != null ? request.getNotes().trim() : null);
+
+        return convertToResponse(borrowRecordRepository.save(record));
+    }
+
+    @Transactional
+    public BorrowRecordResponse approveBorrow(Long id, String librarianUsername, BorrowDecisionRequest request) {
+        BorrowRecord record = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
+
+        if (record.getStatus() != BorrowStatus.PENDING) {
+            throw new ResourceConflictException("Chỉ có thể duyệt phiếu mượn đang ở trạng thái PENDING");
         }
 
-        if (request.getDueDate() == null) {
-            throw new IllegalArgumentException("Due date must not be null");
+        Book book = record.getBook();
+        if (!reservationService.hasFreeCopyForUser(book, record.getUser().getId())) {
+            throw new ResourceConflictException("Sách hiện không còn bản trống hoặc đang được giữ cho lượt đặt trước");
         }
 
         LocalDate today = LocalDate.now();
-        if (request.getDueDate().isBefore(today)) {
-            throw new IllegalArgumentException("Ng\u00e0y h\u1eb9n tr\u1ea3 kh\u00f4ng \u0111\u01b0\u1ee3c tr\u01b0\u1edbc ng\u00e0y m\u01b0\u1ee3n");
+        LocalDate effectiveDueDate = (request != null && request.getDueDate() != null)
+                ? request.getDueDate()
+                : record.getDueDate();
+        if (effectiveDueDate.isBefore(today)) {
+            throw new IllegalArgumentException("Ngày hẹn trả không được trước ngày duyệt mượn");
         }
 
-        User user = userRepository.findById(request.getUserId())
-                .orElseThrow(() -> new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y ng\u01b0\u1eddi d\u00f9ng v\u1edbi id = " + request.getUserId()));
-
-        Book book = bookRepository.findById(request.getBookId())
-                .orElseThrow(() -> new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y s\u00e1ch v\u1edbi id = " + request.getBookId()));
-
-        if (book.getAvailableQuantity() == null || book.getAvailableQuantity() <= 0) {
-            throw new IllegalArgumentException("S\u00e1ch hi\u1ec7n kh\u00f4ng c\u00f2n b\u1ea3n n\u00e0o \u0111\u1ec3 m\u01b0\u1ee3n");
+        if (borrowRecordRepository.existsByUserIdAndStatus(record.getUser().getId(), BorrowStatus.OVERDUE)) {
+            throw new BusinessRuleException("Độc giả đang có sách quá hạn chưa trả, không thể duyệt mượn thêm");
+        }
+        if (fineService.hasUnpaidFines(record.getUser().getId())) {
+            throw new BusinessRuleException("Độc giả đang có khoản phạt chưa thanh toán, không thể duyệt mượn thêm");
         }
 
         book.setAvailableQuantity(book.getAvailableQuantity() - 1);
         bookRepository.save(book);
+        reservationService.fulfillIfReady(book.getId(), record.getUser().getId());
+
+        record.setBorrowDate(today);
+        record.setDueDate(effectiveDueDate);
+        record.setStatus(BorrowStatus.BORROWED);
+        record.setApprovedBy(librarianUsername);
+        record.setApprovedAt(LocalDateTime.now());
+        if (request != null && request.getNotes() != null && !request.getNotes().isBlank()) {
+            record.setNotes(request.getNotes().trim());
+        }
+
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        auditLogService.record(librarianUsername, "BORROW_APPROVE", "BORROW_RECORD", saved.getId(),
+                "Approved borrow for user=" + saved.getUser().getUsername() + ", bookId=" + book.getId());
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.BORROW_APPROVED,
+                saved.getId(),
+                "Yêu cầu mượn sách đã được duyệt",
+                "Phiếu mượn #" + saved.getId() + " cho cuốn \"" + book.getTitle() + "\" đã được duyệt. Hạn trả: " + saved.getDueDate() + "."
+        ));
+        return convertToResponse(saved);
+    }
+
+    @Transactional
+    public BorrowRecordResponse rejectBorrow(Long id, String librarianUsername, BorrowDecisionRequest request) {
+        BorrowRecord record = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
+
+        if (record.getStatus() != BorrowStatus.PENDING) {
+            throw new ResourceConflictException("Chỉ có thể từ chối phiếu mượn đang ở trạng thái PENDING");
+        }
+
+        record.setStatus(BorrowStatus.REJECTED);
+        record.setApprovedBy(librarianUsername);
+        record.setApprovedAt(LocalDateTime.now());
+        if (request != null && request.getNotes() != null && !request.getNotes().isBlank()) {
+            record.setNotes(request.getNotes().trim());
+        }
+
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        auditLogService.record(librarianUsername, "BORROW_REJECT", "BORROW_RECORD", saved.getId(),
+                "Rejected borrow request for user=" + saved.getUser().getUsername());
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.BORROW_REJECTED,
+                saved.getId(),
+                "Yêu cầu mượn sách bị từ chối",
+                "Yêu cầu mượn cuốn \"" + saved.getBook().getTitle() + "\" chưa được duyệt."
+        ));
+        return convertToResponse(saved);
+    }
+
+    @Transactional
+    public BorrowRecordResponse cancelBorrowRequest(Long id, String username) {
+        BorrowRecord record = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
+
+        if (!record.getUser().getUsername().equals(username)) {
+            throw new AccessDeniedException("Bạn không có quyền hủy phiếu mượn của người khác");
+        }
+        if (record.getStatus() != BorrowStatus.PENDING) {
+            throw new ResourceConflictException("Chỉ có thể hủy yêu cầu đang ở trạng thái PENDING");
+        }
+
+        record.setStatus(BorrowStatus.CANCELLED);
+        return convertToResponse(borrowRecordRepository.save(record));
+    }
+
+    @Transactional
+    public BorrowRecordResponse borrowBook(BorrowBookRequest request, String librarianUsername) {
+        if (request.getUserId() == null || request.getBookId() == null || request.getDueDate() == null) {
+            throw new IllegalArgumentException("Thông tin tạo phiếu mượn không được để trống");
+        }
+
+        LocalDate today = LocalDate.now();
+        if (request.getDueDate().isBefore(today)) {
+            throw new IllegalArgumentException("Ngày hẹn trả không được trước ngày mượn");
+        }
+
+        User user = userRepository.findById(request.getUserId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng với id = " + request.getUserId()));
+
+        Book book = bookRepository.findById(request.getBookId())
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + request.getBookId()));
+
+        validateBorrowEligibility(user.getId(), book);
+
+        book.setAvailableQuantity(book.getAvailableQuantity() - 1);
+        bookRepository.save(book);
+        reservationService.fulfillIfReady(book.getId(), user.getId());
 
         BorrowRecord borrowRecord = new BorrowRecord();
         borrowRecord.setUser(user);
         borrowRecord.setBook(book);
-        borrowRecord.setBorrowDate(LocalDate.now());
+        borrowRecord.setBorrowDate(today);
         borrowRecord.setDueDate(request.getDueDate());
         borrowRecord.setReturnDate(null);
         borrowRecord.setStatus(BorrowStatus.BORROWED);
+        borrowRecord.setRenewalCount(0);
+        borrowRecord.setApprovedBy(librarianUsername);
+        borrowRecord.setApprovedAt(LocalDateTime.now());
 
-        BorrowRecord savedRecord = borrowRecordRepository.save(borrowRecord);
-        return convertToResponse(savedRecord);
+        return convertToResponse(borrowRecordRepository.save(borrowRecord));
     }
 
     @Transactional
-    public BorrowRecordResponse returnBook(Long id) {
-        BorrowRecord borrowRecord = borrowRecordRepository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y phi\u1ebfu m\u01b0\u1ee3n v\u1edbi id = " + id));
+    public BorrowRecordResponse renewBorrow(Long id, String actorUsername, boolean privilegedActor) {
+        BorrowRecord record = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
 
-        if (borrowRecord.getStatus() == BorrowStatus.RETURNED) {
-            throw new IllegalArgumentException("Phi\u1ebfu m\u01b0\u1ee3n n\u00e0y \u0111\u00e3 \u0111\u01b0\u1ee3c tr\u1ea3 tr\u01b0\u1edbc \u0111\u00f3");
+        if (!privilegedActor && !record.getUser().getUsername().equals(actorUsername)) {
+            throw new AccessDeniedException("Bạn không có quyền gia hạn phiếu mượn này");
+        }
+
+        if (record.getStatus() != BorrowStatus.BORROWED) {
+            throw new BusinessRuleException("Chỉ có thể gia hạn sách đang ở trạng thái BORROWED");
+        }
+
+        if (record.getDueDate() != null && record.getDueDate().isBefore(LocalDate.now())) {
+            throw new BusinessRuleException("Phiếu mượn đã quá hạn, vui lòng trả sách tại quầy");
+        }
+
+        int currentRenewals = record.getRenewalCount() != null ? record.getRenewalCount() : 0;
+        if (currentRenewals >= maxRenewals) {
+            throw new BusinessRuleException("Đã đạt giới hạn tối đa " + maxRenewals + " lần gia hạn");
+        }
+        if (reservationService.hasWaitingReservations(record.getBook().getId())) {
+            throw new BusinessRuleException("Không thể gia hạn vì sách đang có độc giả khác đặt giữ chỗ");
+        }
+        if (fineService.hasUnpaidFines(record.getUser().getId())) {
+            throw new BusinessRuleException("Bạn đang có khoản phạt chưa thanh toán, vui lòng hoàn tất trước khi gia hạn");
+        }
+
+        record.setDueDate(record.getDueDate().plusDays(defaultBorrowDays));
+        record.setRenewalCount(currentRenewals + 1);
+        return convertToResponse(borrowRecordRepository.save(record));
+    }
+
+    @Transactional
+    public BorrowRecordResponse returnBook(Long id, String librarianUsername) {
+        BorrowRecord borrowRecord = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
+
+        if (borrowRecord.getStatus() != BorrowStatus.BORROWED && borrowRecord.getStatus() != BorrowStatus.OVERDUE) {
+            throw new ResourceConflictException("Chỉ có thể trả sách ở trạng thái BORROWED hoặc OVERDUE");
         }
 
         Book book = borrowRecord.getBook();
         if (book == null) {
-            throw new IllegalArgumentException("Borrow record does not have a book to return");
+            throw new IllegalArgumentException("Phiếu mượn không gắn với sách hợp lệ");
         }
 
-        Integer currentAvailableQuantity = book.getAvailableQuantity();
+        int currentAvailableQuantity = book.getAvailableQuantity() != null ? book.getAvailableQuantity() : 0;
         Integer bookQuantity = book.getQuantity();
-
-        if (currentAvailableQuantity == null) {
-            currentAvailableQuantity = 0;
-        }
-
         if (bookQuantity != null && currentAvailableQuantity >= bookQuantity) {
-            throw new IllegalArgumentException("S\u1ed1 l\u01b0\u1ee3ng s\u00e1ch c\u00f2n l\u1ea1i kh\u00f4ng \u0111\u01b0\u1ee3c l\u1edbn h\u01a1n t\u1ed5ng s\u1ed1 l\u01b0\u1ee3ng s\u00e1ch");
+            throw new ResourceConflictException("Số lượng sách còn lại không được lớn hơn tổng số lượng sách");
         }
 
         book.setAvailableQuantity(currentAvailableQuantity + 1);
@@ -119,28 +304,63 @@ public class BorrowRecordService {
 
         borrowRecord.setReturnDate(LocalDate.now());
         borrowRecord.setStatus(BorrowStatus.RETURNED);
+        borrowRecord.setReturnedBy(librarianUsername);
 
-        BorrowRecord savedRecord = borrowRecordRepository.save(borrowRecord);
-        return convertToResponse(savedRecord);
+        BorrowRecord saved = borrowRecordRepository.save(borrowRecord);
+        fineService.createOverdueFineIfApplicable(saved);
+        reservationService.promoteNextWaitingReservation(book);
+        auditLogService.record(librarianUsername, "BORROW_RETURN", "BORROW_RECORD", saved.getId(),
+                "Returned bookId=" + book.getId() + " by user=" + saved.getUser().getUsername());
+        eventPublisher.publishEvent(new UserNotificationEvent(
+                saved.getUser().getId(),
+                NotificationType.BOOK_RETURNED,
+                saved.getId(),
+                "Đã xác nhận trả sách",
+                "Cảm ơn bạn đã hoàn trả cuốn \"" + book.getTitle() + "\" (phiếu #" + saved.getId() + ")."
+        ));
+        return convertToResponse(saved);
+    }
+
+    @Transactional
+    public BorrowRecordResponse markLost(Long id, String librarianUsername, BorrowDecisionRequest request) {
+        BorrowRecord record = borrowRecordRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id));
+
+        if (record.getStatus() != BorrowStatus.BORROWED && record.getStatus() != BorrowStatus.OVERDUE) {
+            throw new ResourceConflictException("Chỉ có thể báo mất đối với sách đang mượn hoặc quá hạn");
+        }
+
+        Book book = record.getBook();
+        if (book.getQuantity() != null && book.getQuantity() > 0) {
+            book.setQuantity(book.getQuantity() - 1);
+            if (book.getAvailableQuantity() != null && book.getAvailableQuantity() > book.getQuantity()) {
+                book.setAvailableQuantity(book.getQuantity());
+            }
+            bookRepository.save(book);
+        }
+
+        record.setStatus(BorrowStatus.LOST);
+        record.setReturnDate(LocalDate.now());
+        record.setReturnedBy(librarianUsername);
+        if (request != null && request.getNotes() != null && !request.getNotes().isBlank()) {
+            record.setNotes(request.getNotes().trim());
+        }
+
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        fineService.createLostBookFine(saved);
+        auditLogService.record(librarianUsername, "BORROW_MARK_LOST", "BORROW_RECORD", saved.getId(),
+                "Marked bookId=" + book.getId() + " as LOST for user=" + saved.getUser().getUsername());
+        return convertToResponse(saved);
     }
 
     @Transactional
     public List<BorrowRecordResponse> updateOverdueBorrowRecords() {
         LocalDate today = LocalDate.now();
-        List<BorrowRecord> borrowedRecords = borrowRecordRepository.findByStatus(BorrowStatus.BORROWED);
-        List<BorrowRecord> overdueRecords = new java.util.ArrayList<>();
-
-        for (BorrowRecord borrowRecord : borrowedRecords) {
-            if (borrowRecord.getDueDate() != null && borrowRecord.getDueDate().isBefore(today)) {
-                borrowRecord.setStatus(BorrowStatus.OVERDUE);
-                overdueRecords.add(borrowRecord);
-            }
-        }
-
+        List<BorrowRecord> overdueRecords = borrowRecordRepository.findByStatusAndDueDateBefore(BorrowStatus.BORROWED, today);
+        overdueRecords.forEach(record -> record.setStatus(BorrowStatus.OVERDUE));
         if (!overdueRecords.isEmpty()) {
             borrowRecordRepository.saveAll(overdueRecords);
         }
-
         return overdueRecords.stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
@@ -148,15 +368,15 @@ public class BorrowRecordService {
 
     public void deleteBorrowRecord(Long id) {
         if (!borrowRecordRepository.existsById(id)) {
-            throw new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y phi\u1ebfu m\u01b0\u1ee3n v\u1edbi id = " + id);
+            throw new NoSuchElementException("Không tìm thấy phiếu mượn với id = " + id);
         }
         borrowRecordRepository.deleteById(id);
     }
 
     public List<BorrowRecordResponse> getBorrowRecordsByUserId(Long userId) {
         userRepository.findById(userId)
-                .orElseThrow(() -> new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y ng\u01b0\u1eddi d\u00f9ng v\u1edbi id = " + userId));
-        return borrowRecordRepository.findByUserId(userId)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng với id = " + userId));
+        return borrowRecordRepository.findByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
@@ -164,9 +384,9 @@ public class BorrowRecordService {
 
     public List<BorrowRecordResponse> getMyBorrowRecords(String username) {
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NoSuchElementException("Kh\u00f4ng t\u00ecm th\u1ea5y ng\u01b0\u1eddi d\u00f9ng"));
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy người dùng"));
 
-        return borrowRecordRepository.findByUserId(user.getId())
+        return borrowRecordRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
@@ -177,7 +397,7 @@ public class BorrowRecordService {
         try {
             status = BorrowStatus.valueOf(statusStr.toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Tr\u1ea1ng th\u00e1i kh\u00f4ng h\u1ee3p l\u1ec7: " + statusStr + ". Gi\u00e1 tr\u1ecb h\u1ee3p l\u1ec7: BORROWED, RETURNED, OVERDUE");
+            throw new IllegalArgumentException("Trạng thái không hợp lệ: " + statusStr);
         }
         return borrowRecordRepository.findByStatus(status)
                 .stream()
@@ -185,7 +405,26 @@ public class BorrowRecordService {
                 .collect(Collectors.toList());
     }
 
-    private BorrowRecordResponse convertToResponse(BorrowRecord record) {
+    protected void validateBorrowEligibility(Long userId, Book book) {
+        if (!reservationService.hasFreeCopyForUser(book, userId)) {
+            throw new ResourceConflictException("Sách hiện không còn bản trống hoặc đang được giữ chỗ, bạn có thể đặt trước");
+        }
+        if (borrowRecordRepository.existsByUserIdAndStatus(userId, BorrowStatus.OVERDUE)) {
+            throw new BusinessRuleException("Bạn đang có sách quá hạn chưa trả, vui lòng hoàn trả trước khi mượn thêm");
+        }
+        if (fineService.hasUnpaidFines(userId)) {
+            throw new BusinessRuleException("Bạn đang có khoản phạt chưa thanh toán, vui lòng hoàn tất trước khi mượn sách");
+        }
+        if (borrowRecordRepository.existsByUserIdAndBookIdAndStatusIn(userId, book.getId(), ACTIVE_QUOTA_STATUSES)) {
+            throw new ResourceConflictException("Bạn đang có yêu cầu hoặc phiếu mượn hoạt động cho cuốn sách này");
+        }
+        long activeCount = borrowRecordRepository.countByUserIdAndStatusIn(userId, ACTIVE_QUOTA_STATUSES);
+        if (activeCount >= maxActiveBorrows) {
+            throw new BusinessRuleException("Đã đạt giới hạn tối đa " + maxActiveBorrows + " sách đang mượn/chờ duyệt");
+        }
+    }
+
+    protected BorrowRecordResponse convertToResponse(BorrowRecord record) {
         return new BorrowRecordResponse(
                 record.getId(),
                 record.getUser() != null ? record.getUser().getId() : null,
@@ -193,10 +432,16 @@ public class BorrowRecordService {
                 record.getUser() != null ? record.getUser().getFullName() : null,
                 record.getBook() != null ? record.getBook().getId() : null,
                 record.getBook() != null ? record.getBook().getTitle() : null,
+                record.getBook() != null ? record.getBook().getIsbn() : null,
                 record.getBorrowDate(),
                 record.getDueDate(),
                 record.getReturnDate(),
                 record.getStatus(),
+                record.getRenewalCount(),
+                record.getNotes(),
+                record.getApprovedBy(),
+                record.getApprovedAt(),
+                record.getReturnedBy(),
                 record.getCreatedAt()
         );
     }

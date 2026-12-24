@@ -1,5 +1,6 @@
 package com.project2.library_management.dto.response;
 
+import com.project2.library_management.enums.NotificationType;
 import java.time.LocalDateTime;
 
 public class NotificationResponse {
@@ -8,6 +9,8 @@ public class NotificationResponse {
     private Long userId;
     private String username;
     private String fullName;
+    private NotificationType type;
+    private Long referenceId;
     private String title;
     private String message;
     private boolean read;
@@ -16,11 +19,16 @@ public class NotificationResponse {
     public NotificationResponse() {
     }
 
-    public NotificationResponse(Long id, Long userId, String username, String fullName, String title, String message, boolean read, LocalDateTime createdAt) {
+    public NotificationResponse(
+            Long id, Long userId, String username, String fullName,
+            NotificationType type, Long referenceId,
+            String title, String message, boolean read, LocalDateTime createdAt) {
         this.id = id;
         this.userId = userId;
         this.username = username;
         this.fullName = fullName;
+        this.type = type;
+        this.referenceId = referenceId;
         this.title = title;
         this.message = message;
         this.read = read;
@@ -57,6 +65,22 @@ public class NotificationResponse {
 
     public void setFullName(String fullName) {
         this.fullName = fullName;
+    }
+
+    public NotificationType getType() {
+        return type;
+    }
+
+    public void setType(NotificationType type) {
+        this.type = type;
+    }
+
+    public Long getReferenceId() {
+        return referenceId;
+    }
+
+    public void setReferenceId(Long referenceId) {
+        this.referenceId = referenceId;
     }
 
     public String getTitle() {
