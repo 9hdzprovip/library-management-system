@@ -1,185 +1,192 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import CategoryTable from '../components/CategoryTable';
-import CategoryForm from '../components/CategoryForm';
-import Modal from '../../../components/common/Modal/Modal';
+import { useCallback, useEffect, useState } from 'react';
+import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import categoryApi from '../../../api/categoryApi';
 import Button from '../../../components/common/Button/Button';
-import Input from '../../../components/common/Input/Input';
-import * as categoryApi from '../../../api/categoryApi';
-import '../styles/category.css';
-
-function getErrorMessage(error, fallback) {
-  return error?.message || fallback;
-}
-
-function sortById(data) {
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return [...data].sort((a, b) => Number(a.id) - Number(b.id));
-}
+import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
+import Modal from '../../../components/common/Modal/Modal';
+import { getSession, isStaffRole } from '../../../utils/session';
 
 function CategoryPage() {
-  const role = (localStorage.getItem('role') || 'USER').toUpperCase();
-  const isAdmin = role === 'ADMIN';
+  const { role } = getSession();
+  const isStaff = isStaffRole(role);
 
   const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [highlightedId, setHighlightedId] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [feedback, setFeedback] = useState('');
+
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingCategory, setEditingCategory] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const loadCategories = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
       const data = await categoryApi.getAll();
-      setCategories(sortById(data));
+      setCategories(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể tải danh sách danh mục.'));
+      setError(err?.message || 'Không thể tải danh sách thể loại.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadCategories();
+    const timer = setTimeout(() => {
+      loadCategories();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadCategories]);
 
-  useEffect(() => {
-    if (successMessage) {
-      const timer = setTimeout(() => {
-        setSuccessMessage('');
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successMessage]);
-
-  useEffect(() => {
-    if (highlightedId) {
-      const timer = setTimeout(() => {
-        const element = document.getElementById(`item-row-${highlightedId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 150);
-      
-      const clearTimer = setTimeout(() => {
-        setHighlightedId(null);
-      }, 3500);
-
-      return () => {
-        clearTimeout(timer);
-        clearTimeout(clearTimer);
-      };
-    }
-  }, [highlightedId]);
-
-  const filtered = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return categories;
-    return categories.filter((category) => category.name?.toLowerCase().includes(q));
-  }, [categories, searchTerm]);
-
-  function openAdd() {
+  function openModal(cat = null) {
+    setEditing(cat);
+    setName(cat?.name || '');
+    setDescription(cat?.description || '');
     setError('');
-    setSuccessMessage('');
-    setEditingCategory(null);
     setIsModalOpen(true);
   }
 
-  function openEdit(item) {
-    setError('');
-    setSuccessMessage('');
-    setEditingCategory(item);
-    setIsModalOpen(true);
-  }
-
-  function closeModal() {
-    setIsModalOpen(false);
-    setEditingCategory(null);
-  }
-
-  async function handleSave(data) {
-    try {
-      setError('');
-
-      if (editingCategory) {
-        const response = await categoryApi.update(editingCategory.id, data);
-        setSuccessMessage(response?.message || 'Cập nhật danh mục thành công');
-
-        if (response?.updated) {
-          setHighlightedId(editingCategory.id);
-          closeModal();
-          await loadCategories();
-        }
-      } else {
-        const response = await categoryApi.create(data);
-        setSuccessMessage('Thêm danh mục thành công');
-        if (response?.id) {
-          setHighlightedId(response.id);
-        }
-        closeModal();
-        await loadCategories();
-      }
-    } catch (err) {
-      setError(getErrorMessage(err, 'Không thể lưu thông tin danh mục.'));
-    }
-  }
-
-  async function handleDelete(item) {
-    const confirmed = window.confirm(`Bạn có chắc muốn xóa danh mục "${item.name}"?`);
-    if (!confirmed) {
+  async function handleSave(event) {
+    event.preventDefault();
+    if (!name.trim()) {
+      setError('Tên thể loại không được để trống.');
       return;
     }
-
     try {
+      setSaving(true);
       setError('');
-      await categoryApi.delete(item.id);
-      setSuccessMessage('Xóa danh mục thành công');
+      if (editing) {
+        await categoryApi.update(editing.id, { name: name.trim(), description: description.trim() });
+        setFeedback(`Đã cập nhật thể loại "${name.trim()}".`);
+      } else {
+        await categoryApi.create({ name: name.trim(), description: description.trim() });
+        setFeedback(`Đã thêm thể loại "${name.trim()}".`);
+      }
+      setIsModalOpen(false);
       await loadCategories();
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể xóa danh mục.'));
+      setError(err?.message || 'Không thể lưu thể loại.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(cat) {
+    if (!window.confirm(`Xóa thể loại "${cat.name}"?`)) return;
+    try {
+      setError('');
+      await categoryApi.delete(cat.id);
+      setFeedback(`Đã xóa thể loại "${cat.name}".`);
+      await loadCategories();
+    } catch (err) {
+      setError(err?.message || 'Không thể xóa thể loại đang được sử dụng.');
     }
   }
 
   return (
-    <section className="category-page">
-      <div className="page-header page-header--space">
+    <section className="page-shell">
+      <header className="page-header">
         <div>
-          <h1>{isAdmin ? 'Quản lý danh mục' : 'Danh sách danh mục'}</h1>
-          <p>{isAdmin ? 'Danh sách và quản lý danh mục sách.' : 'Danh sách danh mục sách.'}</p>
+          <h1 className="page-header__title">Danh mục Thể loại</h1>
+          <p className="page-header__subtitle">Phân loại học liệu theo ngành học, bộ môn và chuyên đề kỹ thuật.</p>
         </div>
-
-        {isAdmin && (
-          <div className="page-actions">
-            <Button onClick={openAdd} variant="primary">Thêm danh mục</Button>
-          </div>
+        {isStaff && (
+          <Button variant="primary" onClick={() => openModal(null)}>
+            <Plus size={16} />
+            <span>Thêm thể loại</span>
+          </Button>
         )}
-      </div>
+      </header>
 
-      <div className="search-card">
-        <Input
-          icon={Search}
-          placeholder="Tìm theo tên danh mục..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-      </div>
+      {feedback && <div className="alert-banner alert-banner--success">{feedback}</div>}
+      {error && !isModalOpen && <div className="alert-banner alert-banner--error">{error}</div>}
 
-      {successMessage && !isModalOpen && <p className="category-page__success">{successMessage}</p>}
-      {error && !isModalOpen && <p className="category-page__error">{error}</p>}
+      {loading ? (
+        <TableSkeleton rows={5} columns={4} />
+      ) : categories.length === 0 ? (
+        <EmptyState icon={Tags} title="Chưa có thể loại nào" description="Thêm thể loại để phân nhóm tài liệu thư viện." />
+      ) : (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tên thể loại</th>
+                <th>Mô tả</th>
+                {isStaff && <th>Thao tác</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {categories.map((c) => (
+                <tr key={c.id}>
+                  <td className="mono">#{c.id}</td>
+                  <td>
+                    <strong>{c.name}</strong>
+                  </td>
+                  <td className="text-secondary">{c.description || '—'}</td>
+                  {isStaff && (
+                    <td>
+                      <div className="data-table__actions">
+                        <Button size="sm" variant="secondary" onClick={() => openModal(c)}>
+                          <Pencil size={13} />
+                          <span>Sửa</span>
+                        </Button>
+                        <Button size="sm" variant="danger" onClick={() => handleDelete(c)}>
+                          <Trash2 size={13} />
+                          <span>Xóa</span>
+                        </Button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      <CategoryTable categories={filtered} loading={loading} onEdit={openEdit} onDelete={handleDelete} isAdmin={isAdmin} highlightedId={highlightedId} />
-
-      <Modal title={editingCategory ? 'Sửa danh mục' : 'Thêm danh mục'} isOpen={isModalOpen} onClose={closeModal}>
-        {successMessage && <p className="category-page__success category-page__success--modal">{successMessage}</p>}
-        {error && <p className="category-page__error category-page__error--modal">{error}</p>}
-        <CategoryForm initialData={editingCategory} onSave={handleSave} onCancel={closeModal} />
+      <Modal
+        isOpen={isModalOpen}
+        title={editing ? 'Cập nhật thể loại' : 'Thêm thể loại mới'}
+        onClose={() => setIsModalOpen(false)}
+      >
+        <form className="form-stack" onSubmit={handleSave}>
+          {error && <div className="alert-banner alert-banner--error">{error}</div>}
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="cat-name">
+              Tên thể loại *
+            </label>
+            <input
+              id="cat-name"
+              className="control-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="cat-desc">
+              Mô tả
+            </label>
+            <textarea
+              id="cat-desc"
+              className="control-textarea"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          <div className="form-actions">
+            <Button variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              Lưu thông tin
+            </Button>
+          </div>
+        </form>
       </Modal>
     </section>
   );

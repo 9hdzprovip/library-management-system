@@ -1,180 +1,265 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import UserTable from '../components/UserTable';
-import UserForm from '../components/UserForm';
-import Modal from '../../../components/common/Modal/Modal';
+import { useCallback, useEffect, useState } from 'react';
+import { Pencil, Plus, Trash2, Users } from 'lucide-react';
+import userApi from '../../../api/userApi';
 import Button from '../../../components/common/Button/Button';
-import Input from '../../../components/common/Input/Input';
-import * as userApi from '../../../api/userApi';
-import '../styles/user.css';
-
-function getErrorMessage(error, fallback) {
-  return error?.message || fallback;
-}
-
-function sortById(data) {
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return [...data].sort((a, b) => Number(a.id) - Number(b.id));
-}
+import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
+import Modal from '../../../components/common/Modal/Modal';
+import StatusBadge from '../../../components/common/StatusBadge/StatusBadge';
+import { formatDate } from '../../../utils/formatDate';
 
 function UserPage() {
   const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [highlightedId, setHighlightedId] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [feedback, setFeedback] = useState('');
+
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({
+    username: '',
+    password: '',
+    fullName: '',
+    email: '',
+    role: 'USER',
+  });
+  const [saving, setSaving] = useState(false);
 
   const loadUsers = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
       const data = await userApi.getAll();
-      setUsers(sortById(data));
+      setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể tải danh sách người dùng.'));
+      setError(err?.message || 'Không thể tải danh sách người dùng.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadUsers();
+    const timer = setTimeout(() => {
+      loadUsers();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadUsers]);
 
-  useEffect(() => {
-    if (successMessage) {
-      const timer = setTimeout(() => {
-        setSuccessMessage('');
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successMessage]);
-
-  useEffect(() => {
-    if (highlightedId) {
-      const timer = setTimeout(() => {
-        const element = document.getElementById(`item-row-${highlightedId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 150);
-      
-      const clearTimer = setTimeout(() => {
-        setHighlightedId(null);
-      }, 3500);
-
-      return () => {
-        clearTimeout(timer);
-        clearTimeout(clearTimer);
-      };
-    }
-  }, [highlightedId]);
-
-  const filtered = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter((u) => (u.username || '').toLowerCase().includes(q) || (u.fullName || '').toLowerCase().includes(q));
-  }, [users, searchTerm]);
-
-  function openAdd() {
+  function openModal(user = null) {
+    setEditing(user);
+    setForm({
+      username: user?.username || '',
+      password: '',
+      fullName: user?.fullName || '',
+      email: user?.email || '',
+      role: user?.role || 'USER',
+    });
     setError('');
-    setSuccessMessage('');
-    setEditingUser(null);
     setIsModalOpen(true);
   }
 
-  function openEdit(user) {
-    setError('');
-    setSuccessMessage('');
-    setEditingUser(user);
-    setIsModalOpen(true);
-  }
-
-  function closeModal() {
-    setIsModalOpen(false);
-    setEditingUser(null);
-  }
-
-  async function handleSave(payload) {
-    try {
-      setError('');
-
-      if (editingUser) {
-        const response = await userApi.update(editingUser.id, payload);
-        setSuccessMessage(response?.message || 'Cập nhật người dùng thành công');
-
-        if (response?.updated) {
-          setHighlightedId(editingUser.id);
-          closeModal();
-          await loadUsers();
-        }
-      } else {
-        const response = await userApi.create(payload);
-        setSuccessMessage('Thêm người dùng thành công');
-        if (response?.id) {
-          setHighlightedId(response.id);
-        }
-        closeModal();
-        await loadUsers();
-      }
-    } catch (err) {
-      setError(getErrorMessage(err, 'Không thể lưu thông tin người dùng.'));
-    }
-  }
-
-  async function handleDelete(user) {
-    const confirmed = window.confirm(`Bạn có chắc muốn xóa người dùng "${user.username}"?`);
-    if (!confirmed) {
+  async function handleSave(event) {
+    event.preventDefault();
+    if (!form.username.trim() || !form.fullName.trim() || (!editing && !form.password)) {
+      setError('Vui lòng nhập đầy đủ thông tin bắt buộc.');
       return;
     }
 
     try {
+      setSaving(true);
       setError('');
-      await userApi.delete(user.id);
-      setSuccessMessage('Xóa người dùng thành công');
+      const payload = {
+        username: form.username.trim(),
+        password: form.password || 'KeepCurrentPwd123',
+        fullName: form.fullName.trim(),
+        email: form.email.trim() || null,
+        role: form.role,
+      };
+
+      if (editing) {
+        await userApi.update(editing.id, {
+          ...payload,
+          password: form.password ? form.password : '',
+        });
+        setFeedback(`Đã cập nhật tài khoản @${payload.username}.`);
+      } else {
+        await userApi.create(payload);
+        setFeedback(`Đã tạo tài khoản @${payload.username} (${payload.role}).`);
+      }
+      setIsModalOpen(false);
       await loadUsers();
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể xóa người dùng.'));
+      setError(err?.message || 'Không thể lưu tài khoản.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(user) {
+    if (!window.confirm(`Xóa tài khoản @${user.username}?`)) return;
+    try {
+      setError('');
+      await userApi.delete(user.id);
+      setFeedback(`Đã xóa tài khoản @${user.username}.`);
+      await loadUsers();
+    } catch (err) {
+      setError(err?.message || 'Không thể xóa người dùng đang có phiếu mượn.');
     }
   }
 
   return (
-    <section className="user-page">
-      <div className="page-header page-header--space">
+    <section className="page-shell">
+      <header className="page-header">
         <div>
-          <h1>Quản lý người dùng</h1>
-          <p>Danh sách và quản lý tài khoản người dùng.</p>
+          <h1 className="page-header__title">Tài khoản &amp; Phân quyền</h1>
+          <p className="page-header__subtitle">
+            Quản trị viên cấp tài khoản Thủ thư (LIBRARIAN), Quản trị (ADMIN) hoặc Độc giả (USER).
+          </p>
         </div>
+        <Button variant="primary" onClick={() => openModal(null)}>
+          <Plus size={16} />
+          <span>Cấp tài khoản</span>
+        </Button>
+      </header>
 
-        <div className="page-actions">
-          <Button onClick={openAdd} variant="primary">Thêm người dùng</Button>
+      {feedback && <div className="alert-banner alert-banner--success">{feedback}</div>}
+      {error && !isModalOpen && <div className="alert-banner alert-banner--error">{error}</div>}
+
+      {loading ? (
+        <TableSkeleton rows={5} columns={6} />
+      ) : users.length === 0 ? (
+        <EmptyState icon={Users} title="Chưa có người dùng" description="Tạo tài khoản mới để bắt đầu." />
+      ) : (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tên đăng nhập</th>
+                <th>Họ tên</th>
+                <th>Email</th>
+                <th>Vai trò</th>
+                <th>Ngày tạo</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td className="mono">#{u.id}</td>
+                  <td className="mono">@{u.username}</td>
+                  <td>
+                    <strong>{u.fullName}</strong>
+                  </td>
+                  <td>{u.email || '—'}</td>
+                  <td>
+                    <StatusBadge status={u.role} />
+                  </td>
+                  <td className="mono">{formatDate(u.createdAt)}</td>
+                  <td>
+                    <div className="data-table__actions">
+                      <Button size="sm" variant="secondary" onClick={() => openModal(u)}>
+                        <Pencil size={13} />
+                        <span>Sửa</span>
+                      </Button>
+                      <Button size="sm" variant="danger" onClick={() => handleDelete(u)}>
+                        <Trash2 size={13} />
+                        <span>Xóa</span>
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
+      )}
 
-      <div className="search-card">
-        <Input
-          icon={Search}
-          placeholder="Tìm theo username hoặc họ tên..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-      </div>
+      <Modal
+        isOpen={isModalOpen}
+        title={editing ? `Cập nhật @${editing.username}` : 'Cấp tài khoản mới'}
+        onClose={() => setIsModalOpen(false)}
+      >
+        <form className="form-stack" onSubmit={handleSave}>
+          {error && <div className="alert-banner alert-banner--error">{error}</div>}
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label className="form-field__label" htmlFor="u-username">
+                Tên đăng nhập *
+              </label>
+              <input
+                id="u-username"
+                className="control-input mono"
+                value={form.username}
+                onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-field__label" htmlFor="u-role">
+                Vai trò *
+              </label>
+              <select
+                id="u-role"
+                className="control-select"
+                value={form.role}
+                onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}
+              >
+                <option value="USER">USER (Độc giả)</option>
+                <option value="LIBRARIAN">LIBRARIAN (Thủ thư)</option>
+                <option value="ADMIN">ADMIN (Quản trị)</option>
+              </select>
+            </div>
+          </div>
 
-      {successMessage && !isModalOpen && <p className="user-page__success">{successMessage}</p>}
-      {error && !isModalOpen && <p className="user-page__error">{error}</p>}
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="u-fullname">
+              Họ và tên *
+            </label>
+            <input
+              id="u-fullname"
+              className="control-input"
+              value={form.fullName}
+              onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
+              required
+            />
+          </div>
 
-      <UserTable users={filtered} loading={loading} onEdit={openEdit} onDelete={handleDelete} highlightedId={highlightedId} />
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="u-email">
+              Email
+            </label>
+            <input
+              id="u-email"
+              type="email"
+              className="control-input"
+              value={form.email}
+              onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+            />
+          </div>
 
-      <Modal title={editingUser ? 'Sửa người dùng' : 'Thêm người dùng'} isOpen={isModalOpen} onClose={closeModal}>
-        {successMessage && <p className="user-page__success user-page__success--modal">{successMessage}</p>}
-        {error && <p className="user-page__error user-page__error--modal">{error}</p>}
-        <UserForm initialData={editingUser} onSave={handleSave} onCancel={closeModal} />
+          <div className="form-field">
+            <label className="form-field__label" htmlFor="u-password">
+              {editing ? 'Mật khẩu mới (để trống nếu giữ nguyên)' : 'Mật khẩu *'}
+            </label>
+            <input
+              id="u-password"
+              type="password"
+              className="control-input"
+              value={form.password}
+              onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+              required={!editing}
+            />
+          </div>
+
+          <div className="form-actions">
+            <Button variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              Lưu tài khoản
+            </Button>
+          </div>
+        </form>
       </Modal>
     </section>
   );

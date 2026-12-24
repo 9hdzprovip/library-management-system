@@ -2,62 +2,114 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   BookOpen,
+  Repeat,
+  BookmarkCheck,
+  Receipt,
   PenTool,
   Tags,
   Users,
-  FileText
+  ShieldCheck,
+  X,
+  Library,
 } from 'lucide-react';
-import hustLogo from '../../../assets/images/logo-hust-vector-01.jpg';
+import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
 import './Sidebar.css';
 
-const navItemsByRole = {
-  ADMIN: [
-    { label: 'Dashboard', to: '/', icon: LayoutDashboard },
-    { label: 'Quản lý sách', to: '/books', icon: BookOpen },
-    { label: 'Quản lý tác giả', to: '/authors', icon: PenTool },
-    { label: 'Quản lý danh mục', to: '/categories', icon: Tags },
-    { label: 'Quản lý người dùng', to: '/users', icon: Users },
-    { label: 'Quản lý mượn trả', to: '/borrow-records', icon: FileText },
-  ],
-  USER: [
-    { label: 'Dashboard', to: '/', icon: LayoutDashboard },
-    { label: 'Danh sách sách', to: '/books', icon: BookOpen },
-    { label: 'Danh sách tác giả', to: '/authors', icon: PenTool },
-    { label: 'Danh sách danh mục', to: '/categories', icon: Tags },
-    { label: 'Lịch sử mượn sách', to: '/borrow-records', icon: FileText },
-  ],
-};
+function Sidebar({ mobileOpen, onClose }) {
+  const { role } = getSession();
+  const isStaff = isStaffRole(role);
+  const isAdmin = isAdminRole(role);
 
-function Sidebar() {
-  const role = (localStorage.getItem('role') || 'USER').toUpperCase();
-  const navItems = navItemsByRole[role] || navItemsByRole.USER;
+  const navGroups = [
+    {
+      label: 'Lưu thông & Tra cứu',
+      items: [
+        { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true },
+        { to: '/books', label: 'Danh mục sách', icon: BookOpen },
+        { to: '/borrow-records', label: isStaff ? 'Quản lý mượn trả' : 'Phiếu mượn của tôi', icon: Repeat },
+        { to: '/reservations', label: isStaff ? 'Hàng đợi giữ chỗ' : 'Đặt giữ chỗ', icon: BookmarkCheck },
+        { to: '/fines', label: isStaff ? 'Quản lý tiền phạt' : 'Khoản phạt của tôi', icon: Receipt },
+      ],
+    },
+    ...(isStaff
+      ? [
+          {
+            label: 'Biên mục tài liệu',
+            items: [
+              { to: '/authors', label: 'Tác giả', icon: PenTool },
+              { to: '/categories', label: 'Thể loại', icon: Tags },
+            ],
+          },
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            label: 'Hệ thống',
+            items: [
+              { to: '/users', label: 'Tài khoản & Phân quyền', icon: Users },
+              { to: '/audit-logs', label: 'Nhật ký kiểm toán', icon: ShieldCheck },
+            ],
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar__brand">
-        <span className="sidebar__logo">
-          <img src={hustLogo} alt="HUST Logo" className="sidebar__logo-img" />
-        </span>
-        <div>
-          <h1>Bách Khoa Hà Nội</h1>
-          <p>Hệ thống thư viện</p>
-        </div>
-      </div>
-
-      <nav className="sidebar__nav">
-        {navItems.map((item) => (
-          <NavLink
-            end={item.to === '/'}
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => (isActive ? 'sidebar__link sidebar__link--active' : 'sidebar__link')}
+    <>
+      {mobileOpen && <div className="sidebar-backdrop" onClick={onClose} aria-hidden="true" />}
+      <aside className={`sidebar ${mobileOpen ? 'sidebar--open' : ''}`} aria-label="Điều hướng chính">
+        <div className="sidebar__brand">
+          <div className="sidebar__brand-mark">
+            <Library size={20} />
+          </div>
+          <div className="sidebar__brand-text">
+            <strong>Thư Viện Bách Khoa</strong>
+            <span>Circulation Portal</span>
+          </div>
+          <button
+            type="button"
+            className="sidebar__close-mobile"
+            onClick={onClose}
+            aria-label="Đóng thanh điều hướng"
           >
-            {item.icon && <item.icon className="sidebar__link-icon" size={18} />}
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-    </aside>
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="sidebar__nav">
+          {navGroups.map((group) => (
+            <div key={group.label} className="sidebar__group">
+              <div className="sidebar__group-label">{group.label}</div>
+              <ul className="sidebar__list">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        end={item.end}
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `sidebar__link ${isActive ? 'sidebar__link--active' : ''}`
+                        }
+                      >
+                        <Icon size={17} />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="sidebar__footer">
+          <span className="mono">API v2 · PostgreSQL + Flyway</span>
+        </div>
+      </aside>
+    </>
   );
 }
 

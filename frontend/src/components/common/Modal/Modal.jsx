@@ -1,27 +1,44 @@
+import { useEffect } from 'react';
+import { X } from 'lucide-react';
 import './Modal.css';
 
-function Modal({ title, isOpen, onClose, children }) {
-  if (!isOpen) {
-    return null;
-  }
+function Modal({ isOpen, title, onClose, children, maxWidth = 520 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
-      <section
-        aria-label={title}
-        aria-modal="true"
-        className="modal"
+    <div className="overlay-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="modal-dialog"
+        style={{ maxWidth }}
         role="dialog"
-        onClick={(event) => event.stopPropagation()}
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
       >
-        <header className="modal__header">
-          <h2>{title}</h2>
-          <button className="modal__close" aria-label="Close modal" type="button" onClick={onClose}>
-            &times;
+        <div className="modal-dialog__header">
+          <h2 className="modal-dialog__title">{title}</h2>
+          <button
+            type="button"
+            className="modal-dialog__close"
+            onClick={onClose}
+            aria-label="Đóng hộp thoại"
+          >
+            <X size={18} />
           </button>
-        </header>
-        <div className="modal__body">{children}</div>
-      </section>
+        </div>
+        <div className="modal-dialog__body">{children}</div>
+      </div>
     </div>
   );
 }

@@ -8,6 +8,8 @@ public class BookRequest {
 
     private String isbn;
 
+    private String coverUrl;
+
     @NotBlank(message = "Tiêu đề sách không được để trống")
     private String title;
 
@@ -52,6 +54,14 @@ public class BookRequest {
 
     public void setIsbn(String isbn) {
         this.isbn = isbn;
+    }
+
+    public String getCoverUrl() {
+        return coverUrl;
+    }
+
+    public void setCoverUrl(String coverUrl) {
+        this.coverUrl = coverUrl;
     }
 
     public String getTitle() {

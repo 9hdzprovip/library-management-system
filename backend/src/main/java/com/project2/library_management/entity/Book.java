@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @JsonPropertyOrder({ "id", "isbn", "title", "description", "publisher", "publishYear", "quantity",
-        "availableQuantity", "author", "category", "createdAt" })
+        "availableQuantity", "coverUrl", "author", "category", "createdAt" })
 @Table(name = "books")
 public class Book {
 
@@ -47,6 +47,9 @@ public class Book {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;
+
+    @Column(name = "cover_url", length = 500)
+    private String coverUrl;
 
     // Keep original createdAt value after insert.
     @Column(name = "created_at", updatable = false)
@@ -87,6 +90,14 @@ public class Book {
 
     public void setVersion(Long version) {
         this.version = version;
+    }
+
+    public String getCoverUrl() {
+        return coverUrl;
+    }
+
+    public void setCoverUrl(String coverUrl) {
+        this.coverUrl = coverUrl;
     }
 
     public String getTitle() {

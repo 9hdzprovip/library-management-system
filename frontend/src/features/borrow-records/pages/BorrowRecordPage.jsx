@@ -1,387 +1,406 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell } from 'lucide-react';
-import BorrowTable from '../components/BorrowTable';
-import BorrowForm from '../components/BorrowForm';
-import Modal from '../../../components/common/Modal/Modal';
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, Check, Clock, Plus, RefreshCw, Repeat, RotateCcw, XCircle } from 'lucide-react';
+import bookApi from '../../../api/bookApi';
+import borrowRecordApi from '../../../api/borrowRecordApi';
+import notificationApi from '../../../api/notificationApi';
+import userApi from '../../../api/userApi';
 import Button from '../../../components/common/Button/Button';
-import * as borrowApi from '../../../api/borrowRecordApi';
-import * as userApi from '../../../api/userApi';
-import * as bookApi from '../../../api/bookApi';
-import * as notificationApi from '../../../api/notificationApi';
+import { EmptyState, TableSkeleton } from '../../../components/common/Feedback/Feedback';
+import Modal from '../../../components/common/Modal/Modal';
+import Pagination from '../../../components/common/Pagination/Pagination';
+import StatusBadge from '../../../components/common/StatusBadge/StatusBadge';
 import { formatDate } from '../../../utils/formatDate';
-import '../styles/borrowRecord.css';
+import { getSession, isAdminRole, isStaffRole } from '../../../utils/session';
+import BorrowForm from '../components/BorrowForm';
 
-function getErrorMessage(error, fallback) {
-  return error?.message || fallback;
-}
-
-function sortById(data) {
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return [...data].sort((a, b) => Number(a.id) - Number(b.id));
-}
-
-function sortByBorrowDateDescending(data) {
-  if (!Array.isArray(data)) {
-    return [];
-  }
-
-  return [...data].sort((a, b) => {
-    const timeA = a.borrowDate ? new Date(a.borrowDate).getTime() : 0;
-    const timeB = b.borrowDate ? new Date(b.borrowDate).getTime() : 0;
-    if (timeA !== timeB) {
-      return timeB - timeA;
-    }
-    return Number(b.id || 0) - Number(a.id || 0);
-  });
-}
-
-function toDateInputValue(value) {
-  if (!value) {
-    return '';
-  }
-
-  return String(value).slice(0, 10);
-}
-
-function formatDisplayDate(value) {
-  if (!value) {
-    return '';
-  }
-
-  try {
-    return formatDate(value);
-  } catch {
-    return toDateInputValue(value);
-  }
-}
+const STATUS_TABS = [
+  { key: '', label: 'Tất cả' },
+  { key: 'PENDING', label: 'Chờ duyệt' },
+  { key: 'BORROWED', label: 'Đang mượn' },
+  { key: 'OVERDUE', label: 'Quá hạn' },
+  { key: 'RETURNED', label: 'Đã trả' },
+  { key: 'LOST', label: 'Báo mất' },
+];
 
 function BorrowRecordPage() {
-  const role = (localStorage.getItem('role') || 'USER').toUpperCase();
-  const isAdmin = role === 'ADMIN';
+  const { role } = getSession();
+  const isStaff = isStaffRole(role);
+  const isAdmin = isAdminRole(role);
 
-  const [borrowRecords, setBorrowRecords] = useState([]);
+  const [recordsPage, setRecordsPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [statusFilter, setStatusFilter] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const [isCounterModalOpen, setIsCounterModalOpen] = useState(false);
   const [users, setUsers] = useState([]);
   const [books, setBooks] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [highlightedId, setHighlightedId] = useState(null);
-  const [selectedStatus, setSelectedStatus] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingBorrowRecord, setEditingBorrowRecord] = useState(null);
-  const [notifiedRecord, setNotifiedRecord] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const loadBorrowRecords = useCallback(async (status = selectedStatus) => {
+  const loadRecords = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
+      const params = { page, size: 12 };
+      if (statusFilter) params.status = statusFilter;
+      if (keyword.trim()) params.keyword = keyword.trim();
 
-      let data;
-      if (isAdmin) {
-        data = status ? await borrowApi.getByStatus(status) : await borrowApi.getAll();
-      } else {
-        data = await borrowApi.getMyRecords();
-        if (status) {
-          data = data.filter(r => r.status === status);
-        }
-      }
-      setBorrowRecords(sortByBorrowDateDescending(data));
+      const data = isStaff
+        ? await borrowRecordApi.getPaged(params)
+        : await borrowRecordApi.getMyPaged(params);
+      setRecordsPage(data);
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể tải danh sách phiếu mượn.'));
+      setError(err?.message || 'Không thể tải danh sách phiếu mượn.');
     } finally {
       setLoading(false);
     }
-  }, [selectedStatus, isAdmin]);
+  }, [isStaff, page, statusFilter, keyword]);
 
   useEffect(() => {
-    async function loadInitialData() {
-      try {
-        setLoading(true);
-        setError('');
+    const timer = setTimeout(() => {
+      loadRecords();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [loadRecords]);
 
-        if (isAdmin) {
-          const [recordData, userData, bookData] = await Promise.all([
-            borrowApi.getAll(),
-            userApi.getAll(),
-            bookApi.getAll(),
-          ]);
-
-          setBorrowRecords(sortByBorrowDateDescending(recordData));
-          setUsers(sortById(userData));
-          setBooks(sortById(bookData));
-        } else {
-          const [recordData, bookData] = await Promise.all([
-            borrowApi.getMyRecords(),
-            bookApi.getAll(),
-          ]);
-
-          setBorrowRecords(sortByBorrowDateDescending(recordData));
-          setUsers([]);
-          setBooks(sortById(bookData));
-        }
-      } catch (err) {
-        setError(getErrorMessage(err, 'Không thể tải dữ liệu quản lý mượn trả.'));
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadInitialData();
-  }, [isAdmin]);
-
-  useEffect(() => {
-    if (successMessage) {
-      const timer = setTimeout(() => {
-        setSuccessMessage('');
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successMessage]);
-
-  useEffect(() => {
-    if (highlightedId) {
-      const timer = setTimeout(() => {
-        const element = document.getElementById(`item-row-${highlightedId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 150);
-      
-      const clearTimer = setTimeout(() => {
-        setHighlightedId(null);
-      }, 3500);
-
-      return () => {
-        clearTimeout(timer);
-        clearTimeout(clearTimer);
-      };
-    }
-  }, [highlightedId]);
-
-  const enriched = useMemo(() => {
-    return borrowRecords.map((record) => {
-      const userId = record.userId ?? record.user?.id;
-      const bookId = record.bookId ?? record.book?.id;
-
-      const mappedUser = users.find((user) => Number(user.id) === Number(userId));
-      const mappedBook = books.find((book) => Number(book.id) === Number(bookId));
-
-      return {
-        ...record,
-        userId,
-        bookId,
-        userName: record.fullName || record.user?.fullName || record.user?.username || mappedUser?.fullName || mappedUser?.username || '',
-        bookTitle: record.bookTitle || record.book?.title || mappedBook?.title || '',
-        borrowDateText: formatDisplayDate(record.borrowDate),
-        dueDateText: formatDisplayDate(record.dueDate),
-        returnDateText: formatDisplayDate(record.returnDate),
-      };
-    });
-  }, [borrowRecords, users, books]);
-
-  async function handleStatusChange(event) {
-    const nextStatus = event.target.value;
-    setSelectedStatus(nextStatus);
-    await loadBorrowRecords(nextStatus);
-  }
-
-  function openAdd() {
+  async function openCounterCheckout() {
     setError('');
-    setSuccessMessage('');
-    setEditingBorrowRecord(null);
-    setIsModalOpen(true);
+    try {
+      const [bookList, userList] = await Promise.all([
+        bookApi.getAll(),
+        isAdmin ? userApi.getAll() : Promise.resolve([]),
+      ]);
+      setBooks(Array.isArray(bookList) ? bookList : []);
+      setUsers(Array.isArray(userList) ? userList : []);
+      setIsCounterModalOpen(true);
+    } catch (err) {
+      setError(err?.message || 'Không thể tải danh sách sách/độc giả.');
+    }
   }
 
-  function openEdit(rec) {
-    setError('');
-    setSuccessMessage('');
-    setEditingBorrowRecord(rec);
-    setIsModalOpen(true);
-  }
-
-  function closeModal() {
-    setEditingBorrowRecord(null);
-    setIsModalOpen(false);
-  }
-
-  async function handleSave(payload) {
+  async function runAction(fn, successMsg) {
     try {
       setError('');
-
-      if (editingBorrowRecord) {
-        const updatePayload = {
-          userId: Number(payload.userId),
-          bookId: Number(payload.bookId),
-          borrowDate: payload.borrowDate || null,
-          dueDate: payload.dueDate || null,
-          returnDate: payload.returnDate || null,
-          status: payload.status,
-        };
-
-        const response = await borrowApi.update(editingBorrowRecord.id, updatePayload);
-        setSuccessMessage(response?.message || 'Cập nhật phiếu mượn thành công');
-
-        if (response?.updated) {
-          setHighlightedId(editingBorrowRecord.id);
-          closeModal();
-          await loadBorrowRecords(selectedStatus);
-        }
-      } else {
-        const createPayload = {
-          userId: Number(payload.userId),
-          bookId: Number(payload.bookId),
-          dueDate: payload.dueDate,
-        };
-
-        const response = await borrowApi.borrowBook(createPayload);
-        setSuccessMessage('Tạo phiếu mượn thành công');
-        if (response?.id) {
-          setHighlightedId(response.id);
-        }
-        closeModal();
-        await loadBorrowRecords(selectedStatus);
-      }
+      await fn();
+      setFeedback(successMsg);
+      window.dispatchEvent(new Event('notifications_updated'));
+      await loadRecords();
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể lưu phiếu mượn.'));
+      setError(err?.message || 'Thao tác thất bại.');
     }
   }
 
-  async function handleReturn(rec) {
-    const confirmed = window.confirm(`Xác nhận trả sách cho phiếu mượn #${rec.id}?`);
-    if (!confirmed) {
-      return;
-    }
-
+  async function handleCounterSave(payload) {
     try {
+      setSaving(true);
       setError('');
-      await borrowApi.returnBook(rec.id);
-      await loadBorrowRecords(selectedStatus);
+      await borrowRecordApi.borrowBook(payload);
+      setFeedback('Đã tạo phiếu mượn tại quầy thành công.');
+      setIsCounterModalOpen(false);
+      await loadRecords();
     } catch (err) {
-      setError(getErrorMessage(err, 'Không thể cập nhật trạng thái trả sách.'));
+      setError(err?.message || 'Không thể tạo phiếu mượn.');
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handleDelete(rec) {
-    const confirmed = window.confirm(`Bạn có chắc muốn xóa phiếu mượn #${rec.id}?`);
-    if (!confirmed) {
-      return;
-    }
-
-    try {
-      setError('');
-      await borrowApi.delete(rec.id);
-      setSuccessMessage('Xóa phiếu mượn thành công');
-      await loadBorrowRecords(selectedStatus);
-    } catch (err) {
-      setError(getErrorMessage(err, 'Không thể xóa phiếu mượn.'));
-    }
-  }
-
-  async function handleNotify(rec) {
-    try {
-      setError('');
-      const payload = {
-        userId: Number(rec.userId),
-        title: 'Cảnh báo sách quá hạn!',
-        message: `Bạn đang mượn cuốn sách "${rec.bookTitle}" (phiếu mượn #${rec.id}) và đã quá hạn kể từ ngày ${rec.dueDateText}. Vui lòng mang sách trả hoặc gia hạn sớm.`,
-      };
-
-      const response = await notificationApi.create(payload);
-      
-      // Enrich response data for preview modal
-      const modalData = {
-        ...response,
-        userName: rec.userName,
-        bookTitle: rec.bookTitle,
-        dueDateText: rec.dueDateText
-      };
-
-      setNotifiedRecord(modalData);
-    } catch (err) {
-      setError(getErrorMessage(err, 'Không thể gửi thông báo nhắc nhở.'));
-    }
-  }
+  const records = recordsPage.content || [];
 
   return (
-    <section className="borrow-record-page">
-      <div className="page-header page-header--space">
+    <section className="page-shell">
+      <header className="page-header">
         <div>
-          <h1>{isAdmin ? 'Quản lý mượn trả' : 'Lịch sử mượn sách'}</h1>
-          <p>{isAdmin ? 'Danh sách phiếu mượn và trạng thái trả sách.' : 'Danh sách phiếu mượn của bạn.'}</p>
+          <h1 className="page-header__title">
+            {isStaff ? 'Quản lý Lưu thông Mượn — Trả' : 'Lịch sử & Phiếu mượn của tôi'}
+          </h1>
+          <p className="page-header__subtitle">
+            {isStaff
+              ? 'Duyệt yêu cầu mượn trực tuyến, xác nhận trả sách, gia hạn và xử lý quá hạn/mất sách.'
+              : 'Theo dõi trạng thái yêu cầu mượn, hạn trả và gia hạn trực tuyến (tối đa 2 lần).'}
+          </p>
         </div>
 
-        {isAdmin && (
-          <div className="page-actions">
-            <Button onClick={openAdd} variant="primary">Tạo phiếu mượn</Button>
+        {isStaff && (
+          <div className="page-header__actions">
+            <Button
+              variant="secondary"
+              onClick={() =>
+                runAction(
+                  async () => {
+                    const updated = await borrowRecordApi.updateOverdue();
+                    return updated;
+                  },
+                  'Đã hoàn tất quét và cập nhật các phiếu quá hạn.',
+                )
+              }
+            >
+              <Clock size={15} />
+              <span>Quét quá hạn</span>
+            </Button>
+            {isAdmin && (
+              <Button variant="primary" onClick={openCounterCheckout}>
+                <Plus size={16} />
+                <span>Tạo phiếu tại quầy</span>
+              </Button>
+            )}
           </div>
         )}
+      </header>
+
+      <div className="tab-strip" role="tablist" aria-label="Lọc trạng thái phiếu mượn">
+        {STATUS_TABS.map((tab) => (
+          <button
+            key={tab.key || 'ALL'}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === tab.key}
+            className={`tab-strip__btn ${statusFilter === tab.key ? 'tab-strip__btn--active' : ''}`}
+            onClick={() => {
+              setStatusFilter(tab.key);
+              setPage(0);
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      <div className="search-card borrow-search">
-        <label className="borrow-search__label">Lọc theo trạng thái:</label>
-        <select value={selectedStatus} onChange={handleStatusChange}>
-          <option value="">Tất cả trạng thái</option>
-          <option value="BORROWED">BORROWED (Đang mượn)</option>
-          <option value="RETURNED">RETURNED (Đã trả)</option>
-          <option value="OVERDUE">OVERDUE (Quá hạn)</option>
-        </select>
+      <div className="filter-bar">
+        <div className="filter-bar__field filter-bar__field--grow">
+          <label className="filter-bar__label" htmlFor="borrow-keyword">
+            Tìm theo tên sách, ISBN hoặc tên độc giả
+          </label>
+          <input
+            id="borrow-keyword"
+            className="control-input"
+            placeholder="Nhập từ khóa tìm kiếm..."
+            value={keyword}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              setPage(0);
+            }}
+          />
+        </div>
       </div>
 
-      {successMessage && !isModalOpen && <p className="borrow-record-page__success">{successMessage}</p>}
-      {error && !isModalOpen && <p className="borrow-record-page__error">{error}</p>}
+      {feedback && (
+        <div className="alert-banner alert-banner--success">
+          <span>{feedback}</span>
+          <Button size="sm" variant="ghost" onClick={() => setFeedback('')}>
+            Đóng
+          </Button>
+        </div>
+      )}
+      {error && <div className="alert-banner alert-banner--error">{error}</div>}
 
-      <BorrowTable 
-        records={enriched} 
-        loading={loading} 
-        onEdit={openEdit} 
-        onReturn={handleReturn} 
-        onDelete={handleDelete} 
-        onNotify={handleNotify} 
-        isAdmin={isAdmin} 
-        highlightedId={highlightedId}
+      {loading ? (
+        <TableSkeleton rows={6} columns={isStaff ? 7 : 6} />
+      ) : records.length === 0 ? (
+        <EmptyState
+          icon={Repeat}
+          title="Chưa có phiếu mượn nào"
+          description={
+            isStaff
+              ? 'Không có phiếu mượn khớp bộ lọc hiện tại.'
+              : 'Bạn có thể vào Danh mục sách để gửi yêu cầu mượn tài liệu.'
+          }
+        />
+      ) : (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Mã</th>
+                {isStaff && <th>Độc giả</th>}
+                <th>Tài liệu</th>
+                <th>Ngày mượn</th>
+                <th>Hạn trả</th>
+                <th>Gia hạn</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.map((rec) => (
+                <tr key={rec.id}>
+                  <td className="mono">#{rec.id}</td>
+                  {isStaff && (
+                    <td>
+                      <strong>{rec.fullName || rec.username}</strong>
+                      <div className="text-muted mono" style={{ fontSize: '0.78rem' }}>
+                        @{rec.username}
+                      </div>
+                    </td>
+                  )}
+                  <td>
+                    <strong>{rec.bookTitle}</strong>
+                    {rec.bookIsbn && (
+                      <div className="text-muted mono" style={{ fontSize: '0.76rem' }}>
+                        ISBN {rec.bookIsbn}
+                      </div>
+                    )}
+                  </td>
+                  <td className="mono">{formatDate(rec.borrowDate)}</td>
+                  <td className="mono">
+                    {formatDate(rec.dueDate)}
+                    {rec.returnDate && (
+                      <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                        Trả: {formatDate(rec.returnDate)}
+                      </div>
+                    )}
+                  </td>
+                  <td className="mono">{rec.renewalCount ?? 0} / 2</td>
+                  <td>
+                    <StatusBadge status={rec.status} />
+                  </td>
+                  <td>
+                    <div className="data-table__actions">
+                      {isStaff && rec.status === 'PENDING' && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() =>
+                              runAction(() => borrowRecordApi.approve(rec.id), `Đã duyệt phiếu #${rec.id}.`)
+                            }
+                          >
+                            <Check size={14} />
+                            <span>Duyệt</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() =>
+                              runAction(
+                                () => borrowRecordApi.reject(rec.id, { notes: 'Thủ thư từ chối yêu cầu' }),
+                                `Đã từ chối phiếu #${rec.id}.`,
+                              )
+                            }
+                          >
+                            <XCircle size={14} />
+                            <span>Từ chối</span>
+                          </Button>
+                        </>
+                      )}
+
+                      {!isStaff && rec.status === 'PENDING' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            runAction(() => borrowRecordApi.cancel(rec.id), `Đã hủy yêu cầu #${rec.id}.`)
+                          }
+                        >
+                          Hủy yêu cầu
+                        </Button>
+                      )}
+
+                      {rec.status === 'BORROWED' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            runAction(() => borrowRecordApi.renew(rec.id), `Đã gia hạn phiếu #${rec.id}.`)
+                          }
+                        >
+                          <RefreshCw size={13} />
+                          <span>Gia hạn</span>
+                        </Button>
+                      )}
+
+                      {isStaff && (rec.status === 'BORROWED' || rec.status === 'OVERDUE') && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() =>
+                              runAction(
+                                () => borrowRecordApi.returnBook(rec.id),
+                                `Đã xác nhận trả sách phiếu #${rec.id}.`,
+                              )
+                            }
+                          >
+                            <RotateCcw size={13} />
+                            <span>Trả sách</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => {
+                              if (window.confirm(`Xác nhận báo mất sách cho phiếu #${rec.id}?`)) {
+                                runAction(
+                                  () => borrowRecordApi.markLost(rec.id, { notes: 'Độc giả báo mất sách' }),
+                                  `Đã ghi nhận báo mất phiếu #${rec.id} và tạo khoản phạt.`,
+                                );
+                              }
+                            }}
+                          >
+                            Báo mất
+                          </Button>
+                        </>
+                      )}
+
+                      {isStaff && rec.status === 'OVERDUE' && (
+                        <Button
+                          size="sm"
+                          variant="brass"
+                          onClick={() =>
+                            runAction(
+                              () =>
+                                notificationApi.create({
+                                  userId: rec.userId,
+                                  type: 'OVERDUE',
+                                  referenceId: rec.id,
+                                  title: 'Nhắc nhở sách quá hạn',
+                                  message: `Phiếu mượn #${rec.id} (${rec.bookTitle}) đã quá hạn từ ngày ${formatDate(rec.dueDate)}. Vui lòng mang sách đến thư viện hoàn trả.`,
+                                }),
+                              `Đã gửi thông báo nhắc hạn tới @${rec.username}.`,
+                            )
+                          }
+                        >
+                          <Bell size={13} />
+                          <span>Nhắc hạn</span>
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Pagination
+        page={recordsPage.page}
+        totalPages={recordsPage.totalPages}
+        totalElements={recordsPage.totalElements}
+        onPageChange={setPage}
       />
 
-      <Modal title={editingBorrowRecord ? 'Sửa phiếu mượn' : 'Tạo phiếu mượn'} isOpen={isModalOpen} onClose={closeModal}>
-        {successMessage && <p className="borrow-record-page__success borrow-record-page__success--modal">{successMessage}</p>}
-        {error && <p className="borrow-record-page__error borrow-record-page__error--modal">{error}</p>}
-        <BorrowForm initialData={editingBorrowRecord} onSave={handleSave} onCancel={closeModal} users={users} books={books} />
+      <Modal
+        isOpen={isCounterModalOpen}
+        title="Tạo phiếu mượn trực tiếp tại quầy"
+        onClose={() => setIsCounterModalOpen(false)}
+      >
+        {users.length === 0 ? (
+          <p className="text-secondary">
+            Chức năng chọn độc giả trực tiếp cần quyền ADMIN, hoặc độc giả có thể tự gửi yêu cầu từ Danh mục sách để Thủ thư duyệt.
+          </p>
+        ) : (
+          <BorrowForm
+            users={users}
+            books={books}
+            saving={saving}
+            onCancel={() => setIsCounterModalOpen(false)}
+            onSave={handleCounterSave}
+          />
+        )}
       </Modal>
-
-      {/* Overdue Notification Modal */}
-      {notifiedRecord && (
-        <Modal 
-          title="Gửi thông báo nhắc nhở" 
-          isOpen={!!notifiedRecord} 
-          onClose={() => setNotifiedRecord(null)}
-        >
-          <div className="borrow-info-modal">
-            <div className="borrow-info-modal__icon" style={{ background: 'var(--color-warning-soft)', color: 'var(--color-warning)' }}>
-              <Bell size={36} />
-            </div>
-            <h3 className="borrow-info-modal__title">Thông báo quá hạn:</h3>
-            <p className="borrow-info-modal__book" style={{ color: 'var(--color-danger)' }}>
-              Gửi sinh viên: {notifiedRecord.userName}
-            </p>
-            <div className="borrow-info-modal__divider" />
-            <div className="borrow-info-modal__msg" style={{ textAlign: 'left', background: 'var(--color-background-light)', padding: '14px', borderRadius: 'var(--radius-md)', fontStyle: 'italic', marginBottom: 'var(--space-4)', width: '100%', boxSizing: 'border-box' }}>
-              Chào <strong>{notifiedRecord.userName}</strong>,<br/><br/>
-              Bạn đang mượn cuốn sách <strong>{notifiedRecord.bookTitle}</strong> (phiếu mượn #{notifiedRecord.id}) và đã quá hạn kể từ ngày <strong>{notifiedRecord.dueDateText}</strong>.<br/><br/>
-              Vui lòng mang sách đến quầy thủ thư để trả hoặc gia hạn trong thời gian sớm nhất.
-            </div>
-            <p style={{ fontSize: '13px', color: 'var(--color-success)', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px', margin: '0 0 var(--space-4) 0' }}>
-              <span style={{ fontSize: '16px' }}>✓</span> Đã gửi thông báo nhắc nhở thành công!
-            </p>
-            <div className="borrow-info-modal__actions">
-              <Button variant="primary" onClick={() => setNotifiedRecord(null)}>
-                Đóng
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </section>
   );
 }

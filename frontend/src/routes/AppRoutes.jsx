@@ -1,11 +1,14 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import AdminLayout from '../layouts/AdminLayout';
-import AuthLayout from '../layouts/AuthLayout';
+import AuditLogPage from '../features/audit-logs/pages/AuditLogPage';
 import AuthorPage from '../features/authors/pages/AuthorPage';
 import BookPage from '../features/books/pages/BookPage';
 import BorrowRecordPage from '../features/borrow-records/pages/BorrowRecordPage';
 import CategoryPage from '../features/categories/pages/CategoryPage';
+import FinesPage from '../features/fines/pages/FinesPage';
+import ReservationsPage from '../features/reservations/pages/ReservationsPage';
 import UserPage from '../features/users/pages/UserPage';
+import AdminLayout from '../layouts/AdminLayout';
+import AuthLayout from '../layouts/AuthLayout';
 import DashboardPage from '../pages/DashboardPage/DashboardPage';
 import LoginPage from '../pages/LoginPage/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage/NotFoundPage';
@@ -25,10 +28,13 @@ function AppRoutes() {
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<DashboardPage />} />
             <Route path="books" element={<BookPage />} />
+            <Route path="borrow-records" element={<BorrowRecordPage />} />
+            <Route path="reservations" element={<ReservationsPage />} />
+            <Route path="fines" element={<FinesPage />} />
             <Route
               path="authors"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN', 'USER']}>
+                <ProtectedRoute allowedRoles={['ADMIN', 'LIBRARIAN']}>
                   <AuthorPage />
                 </ProtectedRoute>
               }
@@ -36,7 +42,7 @@ function AppRoutes() {
             <Route
               path="categories"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN', 'USER']}>
+                <ProtectedRoute allowedRoles={['ADMIN', 'LIBRARIAN']}>
                   <CategoryPage />
                 </ProtectedRoute>
               }
@@ -50,10 +56,10 @@ function AppRoutes() {
               }
             />
             <Route
-              path="borrow-records"
+              path="audit-logs"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN', 'USER']}>
-                  <BorrowRecordPage />
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AuditLogPage />
                 </ProtectedRoute>
               }
             />

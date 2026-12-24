@@ -2,18 +2,20 @@ import './Button.css';
 
 function Button({
   children,
+  variant = 'secondary',
+  size = 'md',
   type = 'button',
-  variant = 'primary',
-  onClick,
   disabled = false,
+  loading = false,
   className = '',
+  ...props
 }) {
   return (
     <button
-      className={`button button--${variant} ${className}`}
-      disabled={disabled}
-      onClick={onClick}
       type={type}
+      disabled={disabled || loading}
+      className={`btn btn--${variant} btn--${size} ${loading ? 'btn--loading' : ''} ${className}`.trim()}
+      {...props}
     >
       {children}
     </button>
