@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import Button from '../../../components/common/Button/Button';
 
-function defaultDueDate() {
+function offsetDateString(days) {
   const d = new Date();
-  d.setDate(d.getDate() + 14);
+  d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function defaultDueDate() {
+  return offsetDateString(14);
 }
 
 function BorrowForm({ users, books, onSave, onCancel, saving }) {
@@ -14,6 +18,8 @@ function BorrowForm({ users, books, onSave, onCancel, saving }) {
     return firstAvail ? String(firstAvail.id) : '';
   });
   const [dueDate, setDueDate] = useState(defaultDueDate);
+  const [minDueDate] = useState(() => offsetDateString(0));
+  const [maxDueDate] = useState(() => offsetDateString(30));
   const [localError, setLocalError] = useState('');
 
   function handleSubmit(event) {
@@ -82,6 +88,8 @@ function BorrowForm({ users, books, onSave, onCancel, saving }) {
           type="date"
           className="control-input mono"
           value={dueDate}
+          min={minDueDate}
+          max={maxDueDate}
           onChange={(e) => setDueDate(e.target.value)}
           required
         />

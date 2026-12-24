@@ -17,7 +17,7 @@ import Button from '../../components/common/Button/Button';
 import { TableSkeleton } from '../../components/common/Feedback/Feedback';
 import StatusBadge from '../../components/common/StatusBadge/StatusBadge';
 import { formatCurrencyVND, formatDate } from '../../utils/formatDate';
-import { getSession, isStaffRole } from '../../utils/session';
+import { getSession, isAdminRole, isStaffRole } from '../../utils/session';
 import './DashboardPage.css';
 
 function MetricTile({ label, value, hint, icon: Icon, alert = false }) {
@@ -36,6 +36,7 @@ function MetricTile({ label, value, hint, icon: Icon, alert = false }) {
 function DashboardPage() {
   const { role, fullName, username } = getSession();
   const isStaff = isStaffRole(role);
+  const isAdmin = isAdminRole(role);
 
   const [summary, setSummary] = useState(null);
   const [readerStats, setReaderStats] = useState({
@@ -164,12 +165,21 @@ function DashboardPage() {
                   icon={Receipt}
                   alert={Number(summary.unpaidFinesTotal || 0) > 0}
                 />
-                <MetricTile
-                  label="Biên mục & Tài khoản"
-                  value={summary.totalUsers}
-                  hint={`${summary.totalAuthors} tác giả · ${summary.totalCategories} thể loại`}
-                  icon={Users}
-                />
+                {isAdmin ? (
+                  <MetricTile
+                    label="Tài khoản hệ thống"
+                    value={summary.totalUsers}
+                    hint={`${summary.totalAuthors} tác giả · ${summary.totalCategories} thể loại`}
+                    icon={Users}
+                  />
+                ) : (
+                  <MetricTile
+                    label="Danh mục biên mục"
+                    value={`${summary.totalAuthors} / ${summary.totalCategories}`}
+                    hint="Tác giả · Thể loại trong hệ thống"
+                    icon={Users}
+                  />
+                )}
               </>
             ) : (
               <>
