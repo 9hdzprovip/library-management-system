@@ -1,152 +1,134 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import hustLogo from '../../assets/images/logo-hust-vector-01.jpg';
+import authApi from '../../api/authApi';
 import Button from '../../components/common/Button/Button';
-import Input from '../../components/common/Input/Input';
-import './RegisterPage.css';
-import * as authApi from '../../api/authApi';
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const registerErrorMessages = {
-  0: 'Không kết nối được backend. Vui lòng kiểm tra backend đang chạy và cấu hình CORS.',
-  400: 'Thông tin đăng ký không hợp lệ hoặc tài khoản đã tồn tại.',
-  409: 'Username hoặc email đã tồn tại.',
-  500: 'Máy chủ đang gặp lỗi. Vui lòng thử lại sau.',
-};
+import { saveSession } from '../../utils/session';
+import '../AuthPages.css';
 
 function RegisterPage() {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
+  const [form, setForm] = useState({
     username: '',
-    password: '',
-    confirmPassword: '',
     fullName: '',
     email: '',
+    password: '',
   });
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  function handleChange(e) {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+  function updateField(field, value) {
+    setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  function validateForm() {
-    if (!formData.username.trim()) return 'Username không được để trống';
-    if (!formData.password) return 'Password không được để trống';
-    if (!formData.confirmPassword) return 'Confirm password không được để trống';
-    if (formData.password !== formData.confirmPassword) return 'Password và confirm password phải giống nhau';
-    if (!formData.fullName.trim()) return 'Họ tên không được để trống';
-    if (!formData.email.trim()) return 'Email không được để trống';
-    if (!emailPattern.test(formData.email.trim())) return 'Email không đúng định dạng';
-    return '';
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-    setSuccessMessage('');
-
-    const validationError = validateForm();
-    if (validationError) {
-      setError(validationError);
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (form.username.trim().length < 3 || form.password.length < 6 || !form.fullName.trim() || !form.email.trim()) {
+      setError('Vui lòng nhập đầy đủ thông tin (tên đăng nhập ≥ 3 ký tự, mật khẩu ≥ 6 ký tự).');
       return;
     }
 
-    const payload = {
-      username: formData.username.trim(),
-      password: formData.password,
-      fullName: formData.fullName.trim(),
-      email: formData.email.trim(),
-      role: 'USER',
-    };
-
     try {
-      setIsLoading(true);
-      await authApi.register(payload);
-      setSuccessMessage('Đăng ký tài khoản thành công');
-      setTimeout(() => {
-        navigate('/login', { replace: true });
-      }, 1200);
+      setLoading(true);
+      setError('');
+      const response = await authApi.register({
+        username: form.username.trim(),
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        password: form.password,
+      });
+      saveSession(response);
+      navigate('/', { replace: true });
     } catch (err) {
-      setError(registerErrorMessages[err?.status] || 'Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.');
+      setError(err?.message || 'Đăng ký thất bại.');
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }
 
   return (
-    <div className="register-card">
-      <form className="register-page" onSubmit={handleSubmit}>
-        <div className="register-page__brand">
-          <div className="register-page__logo">
-            <img src={hustLogo} alt="HUST Logo" className="register-page__logo-img" />
-          </div>
-          <h1>Tạo tài khoản</h1>
-          <p className="register-page__subtitle">Đăng ký thành viên Hệ thống thư viện Đại học Bách Khoa Hà Nội</p>
-        </div>
+    <form className="auth-form" onSubmit={handleSubmit} noValidate>
+      <div className="auth-form__header">
+        <h2>Đăng ký tài khoản bạn đọc</h2>
+        <p>Tài khoản tự đăng ký được cấp quyền Độc giả (USER) để tra cứu, mượn và đặt giữ chỗ sách.</p>
+      </div>
 
-        <Input
-          label="Tên đăng nhập"
-          name="username"
-          placeholder="Nhập tên đăng nhập mong muốn"
-          value={formData.username}
-          onChange={handleChange}
-        />
-        
-        <div className="register-page__row">
-          <Input
-            label="Mật khẩu"
-            name="password"
-            type="password"
-            placeholder="Mật khẩu bảo mật"
-            value={formData.password}
-            onChange={handleChange}
-          />
-          <Input
-            label="Xác nhận mật khẩu"
-            name="confirmPassword"
-            type="password"
-            placeholder="Nhập lại mật khẩu"
-            value={formData.confirmPassword}
-            onChange={handleChange}
-          />
+      {error && (
+        <div className="alert-banner alert-banner--error" role="alert">
+          {error}
         </div>
+      )}
 
-        <Input
-          label="Họ và tên"
-          name="fullName"
-          placeholder="Nhập họ và tên đầy đủ"
-          value={formData.fullName}
-          onChange={handleChange}
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="reg-fullname">
+          Họ và tên
+        </label>
+        <input
+          id="reg-fullname"
+          className="control-input"
+          type="text"
+          value={form.fullName}
+          onChange={(e) => updateField('fullName', e.target.value)}
+          placeholder="Nguyễn Văn An"
+          required
         />
-        
-        <Input
-          label="Địa chỉ Email"
-          name="email"
+      </div>
+
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="reg-username">
+          Tên đăng nhập
+        </label>
+        <input
+          id="reg-username"
+          className="control-input"
+          type="text"
+          autoComplete="username"
+          value={form.username}
+          onChange={(e) => updateField('username', e.target.value)}
+          placeholder="Tối thiểu 3 ký tự"
+          required
+        />
+      </div>
+
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="reg-email">
+          Email
+        </label>
+        <input
+          id="reg-email"
+          className="control-input"
           type="email"
-          placeholder="Nhập địa chỉ email cá nhân"
-          value={formData.email}
-          onChange={handleChange}
+          autoComplete="email"
+          value={form.email}
+          onChange={(e) => updateField('email', e.target.value)}
+          placeholder="sinhvien@hust.edu.vn"
+          required
         />
+      </div>
 
-        {error && <p className="register-page__error">{error}</p>}
-        {successMessage && <p className="register-page__success">{successMessage}</p>}
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="reg-password">
+          Mật khẩu
+        </label>
+        <input
+          id="reg-password"
+          className="control-input"
+          type="password"
+          autoComplete="new-password"
+          value={form.password}
+          onChange={(e) => updateField('password', e.target.value)}
+          placeholder="Tối thiểu 6 ký tự"
+          required
+        />
+      </div>
 
-        <Button type="submit" variant="primary" disabled={isLoading}>
-          {isLoading ? 'Đang đăng ký...' : 'Đăng ký tài khoản'}
-        </Button>
+      <Button type="submit" variant="primary" size="lg" loading={loading}>
+        {loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản bạn đọc'}
+      </Button>
 
-        <p className="register-page__switch">
-          Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
-        </p>
-      </form>
-    </div>
+      <p className="auth-form__footer">
+        Đã có tài khoản? <Link to="/login">Quay lại đăng nhập</Link>
+      </p>
+    </form>
   );
 }
 

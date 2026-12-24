@@ -1,101 +1,116 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import hustLogo from '../../assets/images/logo-hust-vector-01.jpg';
+import authApi from '../../api/authApi';
 import Button from '../../components/common/Button/Button';
-import Input from '../../components/common/Input/Input';
-import './LoginPage.css';
-import * as authApi from '../../api/authApi';
+import { saveSession } from '../../utils/session';
+import '../AuthPages.css';
 
-const loginErrorMessages = {
-  0: 'Không kết nối được backend. Vui lòng kiểm tra backend đang chạy và cấu hình CORS.',
-  400: 'Thông tin đăng nhập không hợp lệ.',
-  401: 'Tên đăng nhập hoặc mật khẩu không đúng.',
-  403: 'Tài khoản không có quyền truy cập.',
-  500: 'Máy chủ đang gặp lỗi. Vui lòng thử lại sau.',
-};
+const DEMO_ACCOUNTS = [
+  { label: 'Độc giả (student1)', username: 'student1', password: 'User@123' },
+  { label: 'Thủ thư (librarian)', username: 'librarian', password: 'Librarian@123' },
+  { label: 'Quản trị (admin)', username: 'admin', password: 'Admin@123' },
+];
 
 function LoginPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (localStorage.getItem('token')) {
-      navigate('/', { replace: true });
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!username.trim() || !password) {
+      setError('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+      return;
     }
-  }, [navigate]);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-
-    if (!username.trim()) return setError('Username không được để trống');
-    if (!password) return setError('Password không được để trống');
-
-    const payload = { username: username.trim(), password };
 
     try {
-      setIsLoading(true);
-      const res = await authApi.login(payload);
-      const loginData = res?.data || res;
-
-      if (!loginData?.token) {
-        setError('Đăng nhập thất bại. Backend không trả về token.');
-        return;
-      }
-
-      localStorage.setItem('token', loginData.token);
-      localStorage.setItem('username', loginData.username || payload.username);
-      localStorage.setItem('role', loginData.role || '');
-
+      setLoading(true);
+      setError('');
+      const response = await authApi.login({ username: username.trim(), password });
+      saveSession(response);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(loginErrorMessages[err?.status] || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản hoặc mật khẩu.');
+      setError(err?.message || 'Đăng nhập thất bại.');
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }
 
   return (
-    <div className="login-card">
-      <form className="login-page" onSubmit={handleSubmit}>
-        <div className="login-page__brand">
-          <div className="login-page__logo">
-            <img src={hustLogo} alt="HUST Logo" className="login-page__logo-img" />
-          </div>
-          <h1>Thư viện Bách Khoa</h1>
-          <p className="login-page__subtitle">Hệ thống thư viện Đại học Bách Khoa Hà Nội</p>
-        </div>
+    <form className="auth-form" onSubmit={handleSubmit} noValidate>
+      <div className="auth-form__header">
+        <h2>Đăng nhập hệ thống</h2>
+        <p>Sử dụng tài khoản bạn đọc hoặc thủ thư để truy cập cổng lưu thông.</p>
+      </div>
 
-        <Input
-          label="Tên đăng nhập"
-          name="username"
-          placeholder="Nhập tên đăng nhập của bạn"
+      {error && (
+        <div className="alert-banner alert-banner--error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="login-username">
+          Tên đăng nhập
+        </label>
+        <input
+          id="login-username"
+          className="control-input"
+          type="text"
+          autoComplete="username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
+          placeholder="Ví dụ: student1"
+          required
         />
-        <Input
-          label="Mật khẩu"
-          name="password"
+      </div>
+
+      <div className="form-field">
+        <label className="form-field__label" htmlFor="login-password">
+          Mật khẩu
+        </label>
+        <input
+          id="login-password"
+          className="control-input"
           type="password"
-          placeholder="Nhập mật khẩu của bạn"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          placeholder="Nhập mật khẩu"
+          required
         />
+      </div>
 
-        {error && <p className="login-page__error">{error}</p>}
+      <Button type="submit" variant="primary" size="lg" loading={loading}>
+        {loading ? 'Đang xác thực...' : 'Đăng nhập'}
+      </Button>
 
-        <Button type="submit" variant="primary" disabled={isLoading}>
-          {isLoading ? 'Đang đăng nhập...' : 'Đăng nhập'}
-        </Button>
+      <div className="auth-form__demo">
+        <span className="auth-form__demo-label">Điền nhanh tài khoản demo (seed V2):</span>
+        <div className="auth-form__demo-chips">
+          {DEMO_ACCOUNTS.map((acc) => (
+            <button
+              key={acc.username}
+              type="button"
+              className="auth-form__demo-btn"
+              onClick={() => {
+                setUsername(acc.username);
+                setPassword(acc.password);
+                setError('');
+              }}
+            >
+              {acc.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-        <p className="login-page__switch">
-          Chưa có tài khoản? <Link to="/register">Đăng ký ngay</Link>
-        </p>
-      </form>
-    </div>
+      <p className="auth-form__footer">
+        Chưa có tài khoản bạn đọc? <Link to="/register">Đăng ký ngay</Link>
+      </p>
+    </form>
   );
 }
 
