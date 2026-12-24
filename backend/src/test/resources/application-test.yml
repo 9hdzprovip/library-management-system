@@ -1,0 +1,11 @@
+spring:
+  cache:
+    type: simple
+  jpa:
+    show-sql: false
+
+app:
+  scheduling:
+    enabled: false
+  jwt:
+    secret: integration-test-jwt-secret-key-at-least-64-characters-long-2026
