@@ -1,8 +1,9 @@
 package com.project2.library_management.dto.response;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
-public class CategoryResponse {
+public class CategoryResponse implements Serializable {
 
     private Long id;
     private String name;

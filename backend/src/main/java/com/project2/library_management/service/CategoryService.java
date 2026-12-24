@@ -5,6 +5,9 @@ import com.project2.library_management.dto.response.CategoryResponse;
 import com.project2.library_management.dto.response.UpdateResponse;
 import com.project2.library_management.entity.Category;
 import com.project2.library_management.repository.CategoryRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,6 +24,7 @@ public class CategoryService {
         this.categoryRepository = categoryRepository;
     }
 
+    @Cacheable("categories")
     public List<CategoryResponse> getAllCategories() {
         return categoryRepository.findAll()
                 .stream()
@@ -35,6 +39,10 @@ public class CategoryService {
         return convertToResponse(category);
     }
 
+    @Caching(evict = {
+            @CacheEvict(value = "categories", allEntries = true),
+            @CacheEvict(value = "dashboardSummary", allEntries = true)
+    })
     public CategoryResponse createCategory(CategoryRequest request) {
         Category category = new Category();
         category.setName(request.getName());
@@ -44,6 +52,10 @@ public class CategoryService {
         return convertToResponse(savedCategory);
     }
 
+    @Caching(evict = {
+            @CacheEvict(value = "categories", allEntries = true),
+            @CacheEvict(value = "dashboardSummary", allEntries = true)
+    })
     public UpdateResponse<CategoryResponse> updateCategory(Long id, CategoryRequest request) {
         Category oldCategory = categoryRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy thể loại với id = " + id));
@@ -65,6 +77,10 @@ public class CategoryService {
         return new UpdateResponse<>(message, isChanged, convertToResponse(savedCategory));
     }
 
+    @Caching(evict = {
+            @CacheEvict(value = "categories", allEntries = true),
+            @CacheEvict(value = "dashboardSummary", allEntries = true)
+    })
     public void deleteCategory(Long id) {
         if (!categoryRepository.existsById(id)) {
             throw new NoSuchElementException("Không tìm thấy thể loại với id = " + id);

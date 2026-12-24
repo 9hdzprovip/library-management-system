@@ -5,6 +5,7 @@ import com.project2.library_management.enums.BorrowStatus;
 import com.project2.library_management.enums.FineStatus;
 import com.project2.library_management.enums.ReservationStatus;
 import com.project2.library_management.repository.*;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +40,7 @@ public class DashboardService {
         this.fineRepository = fineRepository;
     }
 
+    @Cacheable(value = "dashboardSummary", key = "#includeStaffMetrics")
     public DashboardSummaryResponse getSummary(boolean includeStaffMetrics) {
         long totalBooks = bookRepository.count();
         long totalCopies = bookRepository.sumTotalQuantity();

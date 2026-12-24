@@ -11,6 +11,7 @@ import com.project2.library_management.repository.AuthorRepository;
 import com.project2.library_management.repository.BookRepository;
 import com.project2.library_management.repository.CategoryRepository;
 import com.project2.library_management.repository.spec.BookSpecification;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -80,6 +81,7 @@ public class BookService {
         return convertToResponse(book);
     }
 
+    @CacheEvict(value = "dashboardSummary", allEntries = true)
     public BookResponse createBook(BookRequest request) {
         Book book = new Book();
         book.setIsbn(normalizeIsbn(request.getIsbn()));
@@ -112,6 +114,7 @@ public class BookService {
     }
 
     @Transactional
+    @CacheEvict(value = "dashboardSummary", allEntries = true)
     public UpdateResponse<BookResponse> updateBook(Long id, BookRequest request) {
         Book oldBook = bookRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy sách với id = " + id));
@@ -190,6 +193,7 @@ public class BookService {
         return new UpdateResponse<>(message, isChanged, convertToResponse(savedBook));
     }
 
+    @CacheEvict(value = "dashboardSummary", allEntries = true)
     public void deleteBook(Long id) {
         if (!bookRepository.existsById(id)) {
             throw new NoSuchElementException("Không tìm thấy sách với id = " + id);

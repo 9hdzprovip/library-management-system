@@ -5,6 +5,9 @@ import com.project2.library_management.dto.response.AuthorResponse;
 import com.project2.library_management.dto.response.UpdateResponse;
 import com.project2.library_management.entity.Author;
 import com.project2.library_management.repository.AuthorRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,6 +24,7 @@ public class AuthorService {
         this.authorRepository = authorRepository;
     }
 
+    @Cacheable("authors")
     public List<AuthorResponse> getAllAuthors() {
         return authorRepository.findAll()
                 .stream()
@@ -35,6 +39,10 @@ public class AuthorService {
         return convertToResponse(author);
     }
 
+    @Caching(evict = {
+            @CacheEvict(value = "authors", allEntries = true),
+            @CacheEvict(value = "dashboardSummary", allEntries = true)
+    })
     public AuthorResponse createAuthor(AuthorRequest request) {
         Author author = new Author();
         author.setName(request.getName());
@@ -44,6 +52,10 @@ public class AuthorService {
         return convertToResponse(savedAuthor);
     }
 
+    @Caching(evict = {
+            @CacheEvict(value = "authors", allEntries = true),
+            @CacheEvict(value = "dashboardSummary", allEntries = true)
+    })
     public UpdateResponse<AuthorResponse> updateAuthor(Long id, AuthorRequest request) {
         Author oldAuthor = authorRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy tác giả với id = " + id));
@@ -65,6 +77,10 @@ public class AuthorService {
         return new UpdateResponse<>(message, isChanged, convertToResponse(savedAuthor));
     }
 
+    @Caching(evict = {
+            @CacheEvict(value = "authors", allEntries = true),
+            @CacheEvict(value = "dashboardSummary", allEntries = true)
+    })
     public void deleteAuthor(Long id) {
         if (!authorRepository.existsById(id)) {
             throw new NoSuchElementException("Không tìm thấy tác giả với id = " + id);
