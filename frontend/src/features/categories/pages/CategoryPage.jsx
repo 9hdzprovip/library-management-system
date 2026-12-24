@@ -35,7 +35,10 @@ function CategoryPage() {
   }, []);
 
   useEffect(() => {
-    loadCategories();
+    const timer = setTimeout(() => {
+      loadCategories();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadCategories]);
 
   function openModal(cat = null) {

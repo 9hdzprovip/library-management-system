@@ -35,7 +35,10 @@ function AuthorPage() {
   }, []);
 
   useEffect(() => {
-    loadAuthors();
+    const timer = setTimeout(() => {
+      loadAuthors();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadAuthors]);
 
   function openModal(author = null) {

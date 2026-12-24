@@ -1,8 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Button from '../../../components/common/Button/Button';
 
-function BookForm({ initialData, authors, categories, onSave, onCancel, saving }) {
-  const [form, setForm] = useState({
+function buildInitialForm(initialData, authors, categories) {
+  if (initialData) {
+    return {
+      isbn: initialData.isbn || '',
+      title: initialData.title || '',
+      description: initialData.description || '',
+      publisher: initialData.publisher || '',
+      publishYear: initialData.publishYear ?? new Date().getFullYear(),
+      quantity: initialData.quantity ?? 1,
+      availableQuantity: initialData.availableQuantity ?? 1,
+      authorId: initialData.authorId ? String(initialData.authorId) : '',
+      categoryId: initialData.categoryId ? String(initialData.categoryId) : '',
+      coverUrl: initialData.coverUrl || '',
+    };
+  }
+  return {
     isbn: '',
     title: '',
     description: '',
@@ -10,42 +24,15 @@ function BookForm({ initialData, authors, categories, onSave, onCancel, saving }
     publishYear: new Date().getFullYear(),
     quantity: 1,
     availableQuantity: 1,
-    authorId: '',
-    categoryId: '',
+    authorId: authors[0]?.id ? String(authors[0].id) : '',
+    categoryId: categories[0]?.id ? String(categories[0].id) : '',
     coverUrl: '',
-  });
-  const [localError, setLocalError] = useState('');
+  };
+}
 
-  useEffect(() => {
-    if (initialData) {
-      setForm({
-        isbn: initialData.isbn || '',
-        title: initialData.title || '',
-        description: initialData.description || '',
-        publisher: initialData.publisher || '',
-        publishYear: initialData.publishYear ?? new Date().getFullYear(),
-        quantity: initialData.quantity ?? 1,
-        availableQuantity: initialData.availableQuantity ?? 1,
-        authorId: initialData.authorId ? String(initialData.authorId) : '',
-        categoryId: initialData.categoryId ? String(initialData.categoryId) : '',
-        coverUrl: initialData.coverUrl || '',
-      });
-    } else {
-      setForm({
-        isbn: '',
-        title: '',
-        description: '',
-        publisher: '',
-        publishYear: new Date().getFullYear(),
-        quantity: 1,
-        availableQuantity: 1,
-        authorId: authors[0]?.id ? String(authors[0].id) : '',
-        categoryId: categories[0]?.id ? String(categories[0].id) : '',
-        coverUrl: '',
-      });
-    }
-    setLocalError('');
-  }, [initialData, authors, categories]);
+function BookForm({ initialData, authors, categories, onSave, onCancel, saving }) {
+  const [form, setForm] = useState(() => buildInitialForm(initialData, authors, categories));
+  const [localError, setLocalError] = useState('');
 
   function handleChange(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));

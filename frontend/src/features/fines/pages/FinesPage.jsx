@@ -39,7 +39,10 @@ function FinesPage() {
   }, [isStaff, statusFilter]);
 
   useEffect(() => {
-    loadFines();
+    const timer = setTimeout(() => {
+      loadFines();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadFines]);
 
   async function handleAction(fn, message) {

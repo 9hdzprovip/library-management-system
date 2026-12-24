@@ -648,6 +648,7 @@ function BookPage() {
       >
         {error && <div className="alert-banner alert-banner--error" style={{ marginBottom: 14 }}>{error}</div>}
         <BookForm
+          key={editingBook?.id ?? 'new'}
           initialData={editingBook}
           authors={authors}
           categories={categories}

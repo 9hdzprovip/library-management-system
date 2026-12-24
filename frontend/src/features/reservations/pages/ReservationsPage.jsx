@@ -43,7 +43,10 @@ function ReservationsPage() {
   }, [isStaff, statusFilter]);
 
   useEffect(() => {
-    loadReservations();
+    const timer = setTimeout(() => {
+      loadReservations();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadReservations]);
 
   async function handleCancel(item) {

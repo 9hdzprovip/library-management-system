@@ -48,7 +48,13 @@ function Header({ onToggleSidebar }) {
   }, []);
 
   useEffect(() => {
-    loadNotifications();
+    let active = true;
+    const syncNotifications = async () => {
+      if (active) {
+        await loadNotifications();
+      }
+    };
+    const timer = setTimeout(syncNotifications, 0);
 
     const onRefreshEvent = () => loadNotifications();
     window.addEventListener('notifications_updated', onRefreshEvent);
@@ -61,6 +67,8 @@ function Header({ onToggleSidebar }) {
     document.addEventListener('mousedown', onOutsideClick);
 
     return () => {
+      active = false;
+      clearTimeout(timer);
       window.removeEventListener('notifications_updated', onRefreshEvent);
       document.removeEventListener('mousedown', onOutsideClick);
     };

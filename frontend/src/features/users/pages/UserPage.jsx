@@ -38,7 +38,10 @@ function UserPage() {
   }, []);
 
   useEffect(() => {
-    loadUsers();
+    const timer = setTimeout(() => {
+      loadUsers();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadUsers]);
 
   function openModal(user = null) {
