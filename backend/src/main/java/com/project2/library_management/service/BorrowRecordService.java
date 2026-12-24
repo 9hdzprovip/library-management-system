@@ -36,6 +36,7 @@ public class BorrowRecordService {
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
     private final ReservationService reservationService;
+    private final FineService fineService;
     private final int maxActiveBorrows;
     private final int defaultBorrowDays;
     private final int maxRenewals;
@@ -45,6 +46,7 @@ public class BorrowRecordService {
             UserRepository userRepository,
             BookRepository bookRepository,
             ReservationService reservationService,
+            FineService fineService,
             @Value("${app.library.max-active-borrows:5}") int maxActiveBorrows,
             @Value("${app.library.default-borrow-days:14}") int defaultBorrowDays,
             @Value("${app.library.max-renewals:2}") int maxRenewals) {
@@ -52,6 +54,7 @@ public class BorrowRecordService {
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
         this.reservationService = reservationService;
+        this.fineService = fineService;
         this.maxActiveBorrows = maxActiveBorrows;
         this.defaultBorrowDays = defaultBorrowDays;
         this.maxRenewals = maxRenewals;
@@ -121,6 +124,9 @@ public class BorrowRecordService {
 
         if (borrowRecordRepository.existsByUserIdAndStatus(record.getUser().getId(), BorrowStatus.OVERDUE)) {
             throw new BusinessRuleException("Độc giả đang có sách quá hạn chưa trả, không thể duyệt mượn thêm");
+        }
+        if (fineService.hasUnpaidFines(record.getUser().getId())) {
+            throw new BusinessRuleException("Độc giả đang có khoản phạt chưa thanh toán, không thể duyệt mượn thêm");
         }
 
         book.setAvailableQuantity(book.getAvailableQuantity() - 1);
@@ -235,6 +241,9 @@ public class BorrowRecordService {
         if (reservationService.hasWaitingReservations(record.getBook().getId())) {
             throw new BusinessRuleException("Không thể gia hạn vì sách đang có độc giả khác đặt giữ chỗ");
         }
+        if (fineService.hasUnpaidFines(record.getUser().getId())) {
+            throw new BusinessRuleException("Bạn đang có khoản phạt chưa thanh toán, vui lòng hoàn tất trước khi gia hạn");
+        }
 
         record.setDueDate(record.getDueDate().plusDays(defaultBorrowDays));
         record.setRenewalCount(currentRenewals + 1);
@@ -269,6 +278,7 @@ public class BorrowRecordService {
         borrowRecord.setReturnedBy(librarianUsername);
 
         BorrowRecord saved = borrowRecordRepository.save(borrowRecord);
+        fineService.createOverdueFineIfApplicable(saved);
         reservationService.promoteNextWaitingReservation(book);
         return convertToResponse(saved);
     }
@@ -298,7 +308,9 @@ public class BorrowRecordService {
             record.setNotes(request.getNotes().trim());
         }
 
-        return convertToResponse(borrowRecordRepository.save(record));
+        BorrowRecord saved = borrowRecordRepository.save(record);
+        fineService.createLostBookFine(saved);
+        return convertToResponse(saved);
     }
 
     @Transactional
@@ -359,6 +371,9 @@ public class BorrowRecordService {
         }
         if (borrowRecordRepository.existsByUserIdAndStatus(userId, BorrowStatus.OVERDUE)) {
             throw new BusinessRuleException("Bạn đang có sách quá hạn chưa trả, vui lòng hoàn trả trước khi mượn thêm");
+        }
+        if (fineService.hasUnpaidFines(userId)) {
+            throw new BusinessRuleException("Bạn đang có khoản phạt chưa thanh toán, vui lòng hoàn tất trước khi mượn sách");
         }
         if (borrowRecordRepository.existsByUserIdAndBookIdAndStatusIn(userId, book.getId(), ACTIVE_QUOTA_STATUSES)) {
             throw new ResourceConflictException("Bạn đang có yêu cầu hoặc phiếu mượn hoạt động cho cuốn sách này");

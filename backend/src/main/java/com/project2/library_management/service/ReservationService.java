@@ -36,6 +36,7 @@ public class ReservationService {
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
     private final BorrowRecordRepository borrowRecordRepository;
+    private final FineService fineService;
     private final long holdHours;
 
     public ReservationService(
@@ -43,11 +44,13 @@ public class ReservationService {
             UserRepository userRepository,
             BookRepository bookRepository,
             BorrowRecordRepository borrowRecordRepository,
+            FineService fineService,
             @Value("${app.library.reservation-hold-hours:48}") long holdHours) {
         this.reservationRepository = reservationRepository;
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
         this.borrowRecordRepository = borrowRecordRepository;
+        this.fineService = fineService;
         this.holdHours = holdHours;
     }
 
@@ -66,6 +69,9 @@ public class ReservationService {
 
         if (borrowRecordRepository.existsByUserIdAndStatus(user.getId(), BorrowStatus.OVERDUE)) {
             throw new BusinessRuleException("Bạn đang có sách quá hạn chưa trả, không thể đặt giữ chỗ");
+        }
+        if (fineService.hasUnpaidFines(user.getId())) {
+            throw new BusinessRuleException("Bạn đang có khoản phạt chưa thanh toán, không thể đặt giữ chỗ");
         }
 
         if (borrowRecordRepository.existsByUserIdAndBookIdAndStatusIn(user.getId(), bookId, ACTIVE_BORROW_STATUSES)) {
