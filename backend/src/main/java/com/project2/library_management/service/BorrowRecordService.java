@@ -35,6 +35,7 @@ public class BorrowRecordService {
     private final BorrowRecordRepository borrowRecordRepository;
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
+    private final ReservationService reservationService;
     private final int maxActiveBorrows;
     private final int defaultBorrowDays;
     private final int maxRenewals;
@@ -43,12 +44,14 @@ public class BorrowRecordService {
             BorrowRecordRepository borrowRecordRepository,
             UserRepository userRepository,
             BookRepository bookRepository,
+            ReservationService reservationService,
             @Value("${app.library.max-active-borrows:5}") int maxActiveBorrows,
             @Value("${app.library.default-borrow-days:14}") int defaultBorrowDays,
             @Value("${app.library.max-renewals:2}") int maxRenewals) {
         this.borrowRecordRepository = borrowRecordRepository;
         this.userRepository = userRepository;
         this.bookRepository = bookRepository;
+        this.reservationService = reservationService;
         this.maxActiveBorrows = maxActiveBorrows;
         this.defaultBorrowDays = defaultBorrowDays;
         this.maxRenewals = maxRenewals;
@@ -104,8 +107,8 @@ public class BorrowRecordService {
         }
 
         Book book = record.getBook();
-        if (book.getAvailableQuantity() == null || book.getAvailableQuantity() <= 0) {
-            throw new ResourceConflictException("Sách hiện không còn bản nào để xuất kho");
+        if (!reservationService.hasFreeCopyForUser(book, record.getUser().getId())) {
+            throw new ResourceConflictException("Sách hiện không còn bản trống hoặc đang được giữ cho lượt đặt trước");
         }
 
         LocalDate today = LocalDate.now();
@@ -122,6 +125,7 @@ public class BorrowRecordService {
 
         book.setAvailableQuantity(book.getAvailableQuantity() - 1);
         bookRepository.save(book);
+        reservationService.fulfillIfReady(book.getId(), record.getUser().getId());
 
         record.setBorrowDate(today);
         record.setDueDate(effectiveDueDate);
@@ -191,6 +195,7 @@ public class BorrowRecordService {
 
         book.setAvailableQuantity(book.getAvailableQuantity() - 1);
         bookRepository.save(book);
+        reservationService.fulfillIfReady(book.getId(), user.getId());
 
         BorrowRecord borrowRecord = new BorrowRecord();
         borrowRecord.setUser(user);
@@ -227,6 +232,9 @@ public class BorrowRecordService {
         if (currentRenewals >= maxRenewals) {
             throw new BusinessRuleException("Đã đạt giới hạn tối đa " + maxRenewals + " lần gia hạn");
         }
+        if (reservationService.hasWaitingReservations(record.getBook().getId())) {
+            throw new BusinessRuleException("Không thể gia hạn vì sách đang có độc giả khác đặt giữ chỗ");
+        }
 
         record.setDueDate(record.getDueDate().plusDays(defaultBorrowDays));
         record.setRenewalCount(currentRenewals + 1);
@@ -260,7 +268,9 @@ public class BorrowRecordService {
         borrowRecord.setStatus(BorrowStatus.RETURNED);
         borrowRecord.setReturnedBy(librarianUsername);
 
-        return convertToResponse(borrowRecordRepository.save(borrowRecord));
+        BorrowRecord saved = borrowRecordRepository.save(borrowRecord);
+        reservationService.promoteNextWaitingReservation(book);
+        return convertToResponse(saved);
     }
 
     @Transactional
@@ -344,8 +354,8 @@ public class BorrowRecordService {
     }
 
     protected void validateBorrowEligibility(Long userId, Book book) {
-        if (book.getAvailableQuantity() == null || book.getAvailableQuantity() <= 0) {
-            throw new ResourceConflictException("Sách hiện không còn bản nào để mượn, bạn có thể đặt giữ chỗ");
+        if (!reservationService.hasFreeCopyForUser(book, userId)) {
+            throw new ResourceConflictException("Sách hiện không còn bản trống hoặc đang được giữ chỗ, bạn có thể đặt trước");
         }
         if (borrowRecordRepository.existsByUserIdAndStatus(userId, BorrowStatus.OVERDUE)) {
             throw new BusinessRuleException("Bạn đang có sách quá hạn chưa trả, vui lòng hoàn trả trước khi mượn thêm");
